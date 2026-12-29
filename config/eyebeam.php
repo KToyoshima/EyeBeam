@@ -14,8 +14,8 @@ return [
     'page_address' => 'eyebeam',
 
     /*
-     * The folder where EyeBeam saves the layout of the map. Commit it to Git to
-     * share the layout with your team.
+     * The folder where EyeBeam saves the layout of the map and your scenarios.
+     * Commit it to Git to share them with your team.
      */
     'saved_files_folder' => base_path('eyebeam'),
 
@@ -47,6 +47,15 @@ return [
         'migrations',
         'password_reset_tokens',
         'sessions',
+    ],
+
+    /*
+     * A simulation runs in databases of its own, named after yours with
+     * "_eyebeam_simulation" at the end. It is stopped at these limits.
+     */
+    'simulation' => [
+        'time_limit_in_seconds' => 50,
+        'most_records' => 1000,
     ],
 
 ];

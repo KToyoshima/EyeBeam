@@ -2,39 +2,24 @@
 
 namespace EyeBeam\MapLayout;
 
-use Illuminate\Filesystem\Filesystem;
-use JsonException;
+use EyeBeam\SavedFiles\SavedJsonFile;
+use EyeBeam\SavedFiles\UnreadableSavedFile;
 
 /**
  * Keeps the positions, groups and highlights of the map in a JSON file.
  */
 class MapLayoutFile
 {
-    public function __construct(
-        private readonly Filesystem $filesystem,
-        private readonly string $folderPath,
-    ) {}
+    public function __construct(private readonly SavedJsonFile $savedFile) {}
 
     /**
      * @return array<string, mixed>
      *
-     * @throws UnreadableMapLayout
+     * @throws UnreadableSavedFile
      */
     public function read(): array
     {
-        $savedLayout = [];
-
-        if ($this->filesystem->exists($this->filePath())) {
-            try {
-                $savedLayout = json_decode($this->filesystem->get($this->filePath()), true, flags: JSON_THROW_ON_ERROR);
-            } catch (JsonException) {
-                $savedLayout = null;
-            }
-
-            if (! is_array($savedLayout)) {
-                throw new UnreadableMapLayout("The saved layout in {$this->filePath()} is not valid JSON. Fix or delete the file, then reload this page.");
-            }
-        }
+        $savedLayout = $this->savedFile->read();
 
         return $this->withObjects([
             'cardPositions' => $savedLayout['cardPositions'] ?? [],
@@ -53,11 +38,7 @@ class MapLayoutFile
         ksort($layout);
         ksort($layout['cardPositions']);
 
-        $this->filesystem->ensureDirectoryExists($this->folderPath);
-        $this->filesystem->replace($this->filePath(), json_encode(
-            $this->withObjects($layout),
-            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
-        )."\n");
+        $this->savedFile->save($this->withObjects($layout));
     }
 
     /**
@@ -69,10 +50,5 @@ class MapLayoutFile
     private function withObjects(array $layout): array
     {
         return [...$layout, 'cardPositions' => (object) $layout['cardPositions']];
-    }
-
-    private function filePath(): string
-    {
-        return $this->folderPath.'/map-layout.json';
     }
 }

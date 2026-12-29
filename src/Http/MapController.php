@@ -3,7 +3,7 @@
 namespace EyeBeam\Http;
 
 use EyeBeam\MapLayout\MapLayoutFile;
-use EyeBeam\MapLayout\UnreadableMapLayout;
+use EyeBeam\SavedFiles\UnreadableSavedFile;
 use EyeBeam\Scanning\ProjectScanner;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +28,7 @@ class MapController
     {
         try {
             return response()->json($mapLayoutFile->read());
-        } catch (UnreadableMapLayout $error) {
+        } catch (UnreadableSavedFile $error) {
             return response()->json(['message' => $error->getMessage()], 409);
         }
     }

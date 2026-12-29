@@ -1,0 +1,116 @@
+<?php
+
+namespace EyeBeam\Tests;
+
+use App\Models\Customer;
+use EyeBeam\Simulation\Results\ScenarioResult;
+use EyeBeam\Simulation\ScenarioProcess;
+use Mockery\MockInterface;
+
+class ScenarioTest extends SimulationTestCase
+{
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+
+        $app['config']->set('app.key', 'base64:'.base64_encode(random_bytes(32)));
+    }
+
+    protected function modelFolder(): string
+    {
+        return dirname(__DIR__).'/demo-shop/app/Models';
+    }
+
+    protected function migrationFolder(): string
+    {
+        return dirname(__DIR__).'/demo-shop/database/migrations';
+    }
+
+    public function test_saved_scenarios_can_be_read_back(): void
+    {
+        $this->getJson('/eyebeam/scenarios')->assertOk()->assertExactJson(['scenarios' => []]);
+
+        $content = ['scenarios' => [$this->exampleScenario()]];
+
+        $this->putJson('/eyebeam/scenarios', $content)->assertOk();
+        $this->getJson('/eyebeam/scenarios')->assertOk()->assertExactJson($content);
+        $this->assertFileExists($this->projectFolder.'/eyebeam/scenarios.json');
+    }
+
+    public function test_an_invalid_scenario_is_neither_saved_nor_run(): void
+    {
+        $this->mock(ScenarioProcess::class, fn (MockInterface $scenarioProcess) => $scenarioProcess->shouldNotReceive('run'));
+
+        $scenario = $this->exampleScenario();
+        $scenario['steps'][0]['count'] = 5000;
+
+        $this->putJson('/eyebeam/scenarios', ['scenarios' => [$scenario]])->assertUnprocessable();
+        $this->postJson('/eyebeam/simulations', $scenario)->assertUnprocessable();
+        $this->assertFileDoesNotExist($this->projectFolder.'/eyebeam/scenarios.json');
+    }
+
+    public function test_the_page_receives_the_result_of_a_run(): void
+    {
+        $scenario = $this->exampleScenario();
+
+        $this->mock(ScenarioProcess::class, fn (MockInterface $scenarioProcess) => $scenarioProcess
+            ->shouldReceive('run')->once()->with($scenario)->andReturn(new ScenarioResult('passed')));
+
+        $this->postJson('/eyebeam/simulations', $scenario)->assertOk()->assertJsonPath('status', 'passed');
+    }
+
+    public function test_a_process_that_gives_no_result_is_explained(): void
+    {
+        // There is no artisan file in this folder.
+        $this->app->setBasePath($this->projectFolder);
+        $scenarioProcess = $this->app->make(ScenarioProcess::class);
+
+        $result = $scenarioProcess->run($this->exampleScenario());
+
+        $this->assertSame('could-not-run', $result->status);
+        $this->assertStringContainsString('stopped unexpectedly', $result->explanation);
+    }
+
+    public function test_a_saved_scenario_runs_from_the_terminal(): void
+    {
+        $this->putJson('/eyebeam/scenarios', ['scenarios' => [$this->exampleScenario()]])->assertOk();
+
+        $this->artisan('eyebeam:simulate', ['scenarioName' => 'New customers'])
+            ->expectsOutputToContain('customers has 2 rows.')
+            ->expectsOutputToContain('The scenario passed.')
+            ->assertSuccessful();
+    }
+
+    public function test_the_terminal_lists_the_scenarios_when_the_name_is_unknown(): void
+    {
+        $this->putJson('/eyebeam/scenarios', ['scenarios' => [$this->exampleScenario()]])->assertOk();
+
+        $this->artisan('eyebeam:simulate', ['scenarioName' => 'Something else'])
+            ->expectsOutputToContain('New customers')
+            ->assertFailed();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function exampleScenario(): array
+    {
+        return [
+            'id' => 'scenario-1',
+            'name' => 'New customers',
+            'steps' => [[
+                'id' => 'step-1',
+                'action' => 'create',
+                'modelClass' => Customer::class,
+                'count' => 2,
+                'relatedRecords' => [],
+                'expectations' => [[
+                    'kind' => 'row-count',
+                    'connectionName' => $this->connectionName(),
+                    'tableName' => 'customers',
+                    'count' => 2,
+                ]],
+            ]],
+        ];
+    }
+}

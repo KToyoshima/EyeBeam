@@ -3,9 +3,14 @@
 namespace EyeBeam;
 
 use EyeBeam\Commands\ScanProjectCommand;
+use EyeBeam\Commands\SimulateScenarioCommand;
 use EyeBeam\MapLayout\MapLayoutFile;
+use EyeBeam\SavedFiles\SavedJsonFile;
 use EyeBeam\Scanning\ModelFinder;
 use EyeBeam\Scanning\ProjectScanner;
+use EyeBeam\Simulation\ScenarioFile;
+use EyeBeam\Simulation\ScenarioProcess;
+use EyeBeam\Simulation\ScenarioRunner;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\ServiceProvider;
@@ -22,9 +27,22 @@ class EyeBeamServiceProvider extends ServiceProvider
         ));
 
         $this->app->bind(MapLayoutFile::class, fn (Application $application): MapLayoutFile => new MapLayoutFile(
-            filesystem: $application->make(Filesystem::class),
-            folderPath: $application['config']->get('eyebeam.saved_files_folder'),
+            $this->savedFile($application, 'map-layout.json'),
         ));
+
+        $this->app->bind(ScenarioFile::class, fn (Application $application): ScenarioFile => new ScenarioFile(
+            $this->savedFile($application, 'scenarios.json'),
+        ));
+
+        $this->app->bind(ScenarioProcess::class, fn (Application $application): ScenarioProcess => new ScenarioProcess(
+            filesystem: $application->make(Filesystem::class),
+            projectFolder: $application->basePath(),
+            timeLimitInSeconds: $application['config']->get('eyebeam.simulation.time_limit_in_seconds'),
+        ));
+
+        $this->app->when(ScenarioRunner::class)
+            ->needs('$mostRecords')
+            ->giveConfig('eyebeam.simulation.most_records');
 
         $this->app->when(ProjectScanner::class)
             ->needs('$skippedTables')
@@ -45,8 +63,16 @@ class EyeBeamServiceProvider extends ServiceProvider
                 __DIR__.'/../config/eyebeam.php' => config_path('eyebeam.php'),
             ], 'eyebeam-config');
 
-            $this->commands([ScanProjectCommand::class]);
+            $this->commands([ScanProjectCommand::class, SimulateScenarioCommand::class]);
         }
+    }
+
+    private function savedFile(Application $application, string $fileName): SavedJsonFile
+    {
+        return new SavedJsonFile(
+            filesystem: $application->make(Filesystem::class),
+            filePath: $application['config']->get('eyebeam.saved_files_folder')."/{$fileName}",
+        );
     }
 
     private function isAllowedInThisEnvironment(): bool
