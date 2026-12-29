@@ -1,0 +1,285 @@
+<script setup lang="ts">
+import { Background, ConnectionMode, Controls, MarkerType, MiniMap, useVueFlow, VueFlow } from '@xyflow/vue';
+import type { Edge, Node, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue';
+import { computed } from 'vue';
+import { boxAround, boxContains, cardHeight, cardWidth, centerOf, collapsedGroupHeight, collapsedGroupWidth } from '../cardSize';
+import type { MapBox, RelationshipLine, TableCard, TableGroup } from '../mapTypes';
+import type { ProjectMap } from '../useProjectMap';
+import GroupBox from './GroupBox.vue';
+import TableCardBox from './TableCardBox.vue';
+
+const mostLinesWithLabels = 40;
+const fewestCardsWithMiniMap = 15;
+
+const { projectMap } = defineProps<{ projectMap: ProjectMap }>();
+const { cards, cardsById, highlightedCardIds, layout, lines, openedCardId } = projectMap;
+const { fitBounds, setCenter } = useVueFlow();
+
+type TableCardNode = Node<{
+    card: TableCard;
+    showsOnlyKeyColumns: boolean;
+    isHighlighted: boolean;
+    isFaded: boolean;
+    isOpened: boolean;
+}, 'table-card'>;
+
+type GroupBoxNode = Node<{ group: TableGroup; numberOfCards: number; isFaded: boolean }, 'group-box'>;
+
+interface GroupOnMap {
+    group: TableGroup;
+    cardIds: string[];
+    box: MapBox;
+}
+
+const hasHighlight = computed(() => highlightedCardIds.value.size > 0);
+
+function boxOfCard(card: TableCard): MapBox {
+    const position = layout.value.cardPositions[card.id] ?? { x: 0, y: 0 };
+
+    return { ...position, width: cardWidth, height: cardHeight(card, layout.value.showsOnlyKeyColumns) };
+}
+
+function boxOfGroup(group: TableGroup, cardIds: string[]): MapBox {
+    const boxesOfCards = cardIds.flatMap((cardId) => {
+        const card = cardsById.value.get(cardId);
+
+        return card === undefined ? [] : [boxOfCard(card)];
+    });
+    const surroundingBox = boxAround(boxesOfCards);
+
+    return group.isCollapsed
+        ? { ...surroundingBox, width: collapsedGroupWidth, height: collapsedGroupHeight }
+        : surroundingBox;
+}
+
+// A saved group can contain tables that no longer exist.
+const groupsOnMap = computed<GroupOnMap[]>(() => layout.value.groups.flatMap((group) => {
+    const cardIds = group.cardIds.filter((cardId) => cardsById.value.has(cardId));
+
+    return cardIds.length === 0 ? [] : [{ group, cardIds, box: boxOfGroup(group, cardIds) }];
+}));
+
+const collapsedGroupByCardId = computed(() => new Map(groupsOnMap.value
+    .filter(({ group }) => group.isCollapsed)
+    .flatMap((groupOnMap) => groupOnMap.cardIds.map((cardId) => [cardId, groupOnMap] as const))));
+
+const nodes = computed<(TableCardNode | GroupBoxNode)[]>(() => [
+    ...groupsOnMap.value.map(({ group, cardIds, box }): GroupBoxNode => ({
+        id: group.id,
+        type: 'group-box',
+        position: { x: box.x, y: box.y },
+        width: box.width,
+        height: box.height,
+        dragHandle: '.group-header',
+        zIndex: group.isCollapsed ? 1 : -1,
+        class: group.isCollapsed ? 'collapsed-group' : 'open-group',
+        ariaLabel: `Group ${group.name}`,
+        data: {
+            group,
+            numberOfCards: cardIds.length,
+            isFaded: hasHighlight.value && !cardIds.some((cardId) => highlightedCardIds.value.has(cardId)),
+        },
+    })),
+    ...cards.value.filter((card) => !collapsedGroupByCardId.value.has(card.id)).map((card): TableCardNode => {
+        const box = boxOfCard(card);
+
+        return {
+            id: card.id,
+            type: 'table-card',
+            position: { x: box.x, y: box.y },
+            width: box.width,
+            height: box.height,
+            ariaLabel: `Table ${card.title}`,
+            data: {
+                card,
+                showsOnlyKeyColumns: layout.value.showsOnlyKeyColumns,
+                isHighlighted: highlightedCardIds.value.has(card.id),
+                isFaded: hasHighlight.value && !highlightedCardIds.value.has(card.id),
+                isOpened: openedCardId.value === card.id,
+            },
+        };
+    }),
+]);
+
+interface LineEnd {
+    nodeId: string;
+    box: MapBox;
+    handleName: string;
+}
+
+function endOfLine(cardId: string, columnName: string): LineEnd | null {
+    const collapsedGroup = collapsedGroupByCardId.value.get(cardId);
+
+    if (collapsedGroup !== undefined) {
+        return { nodeId: collapsedGroup.group.id, box: collapsedGroup.box, handleName: 'group' };
+    }
+
+    const card = cardsById.value.get(cardId);
+
+    if (card === undefined) {
+        return null;
+    }
+
+    const columnExists = card.columns.some((column) => column.name === columnName);
+
+    return { nodeId: cardId, box: boxOfCard(card), handleName: columnExists ? `column:${columnName}` : 'header' };
+}
+
+/** Lets a line leave each card on the side that faces the other card. */
+function chooseSides(keyBox: MapBox, referencedBox: MapBox): [keySide: string, referencedSide: string] {
+    if (referencedBox.x > keyBox.x + keyBox.width) {
+        return ['right', 'left'];
+    }
+
+    if (keyBox.x > referencedBox.x + referencedBox.width) {
+        return ['left', 'right'];
+    }
+
+    return ['right', 'right'];
+}
+
+const edges = computed<Edge[]>(() => {
+    const edgesById = new Map<string, Edge>();
+
+    for (const line of lines.value) {
+        const edge = createEdge(line);
+
+        if (edge !== null && !edgesById.has(edge.id)) {
+            edgesById.set(edge.id, edge);
+        }
+    }
+
+    return [...edgesById.values()];
+});
+
+function createEdge(line: RelationshipLine): Edge | null {
+    const keyEnd = endOfLine(line.keyCardId, line.keyColumnName);
+    const referencedEnd = endOfLine(line.referencedCardId, line.referencedColumnName);
+
+    if (keyEnd === null || referencedEnd === null) {
+        return null;
+    }
+
+    const touchesCollapsedGroup = keyEnd.handleName === 'group' || referencedEnd.handleName === 'group';
+
+    if (touchesCollapsedGroup && keyEnd.nodeId === referencedEnd.nodeId) {
+        return null;
+    }
+
+    const [keySide, referencedSide] = chooseSides(keyEnd.box, referencedEnd.box);
+    const isHighlighted = highlightedCardIds.value.has(line.keyCardId) && highlightedCardIds.value.has(line.referencedCardId);
+    const showsLabel = !touchesCollapsedGroup && (isHighlighted || (!hasHighlight.value && lines.value.length <= mostLinesWithLabels));
+
+    return {
+        // Lines from a collapsed group to the same column look the same, so they share an id.
+        id: `${keyEnd.nodeId}/${keyEnd.handleName} -> ${referencedEnd.nodeId}/${referencedEnd.handleName}`,
+        type: 'smoothstep',
+        source: keyEnd.nodeId,
+        sourceHandle: `${keyEnd.handleName}:${keySide}`,
+        target: referencedEnd.nodeId,
+        targetHandle: `${referencedEnd.handleName}:${referencedSide}`,
+        label: showsLabel ? line.label : undefined,
+        markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: isHighlighted ? 'var(--beam)' : 'var(--line)' },
+        pathOptions: { offset: line.keyCardId === line.referencedCardId ? 56 : 20 },
+        zIndex: isHighlighted ? 2 : -2,
+        class: {
+            'relationship-line': true,
+            'without-foreign-key': !line.hasForeignKey,
+            'is-highlighted': isHighlighted,
+            'is-faded': hasHighlight.value && !isHighlighted,
+        },
+    };
+}
+
+function handleClick({ node }: NodeMouseEvent): void {
+    if (!cardsById.value.has(node.id)) {
+        return;
+    }
+
+    projectMap.toggleHighlight(node.id);
+    openedCardId.value = node.id;
+}
+
+function followDrag({ node }: NodeDragEvent): void {
+    const draggedGroup = groupsOnMap.value.find(({ group }) => group.id === node.id);
+    const draggedCard = cardsById.value.get(node.id);
+    const previousBox = draggedGroup?.box ?? (draggedCard === undefined ? undefined : boxOfCard(draggedCard));
+
+    if (previousBox !== undefined) {
+        projectMap.moveCards(draggedGroup?.cardIds ?? [node.id], {
+            x: node.position.x - previousBox.x,
+            y: node.position.y - previousBox.y,
+        });
+    }
+}
+
+/** A card that is dropped on a group joins it. */
+function finishDrag(dragEvent: NodeDragEvent): void {
+    followDrag(dragEvent);
+
+    const droppedCard = cardsById.value.get(dragEvent.node.id);
+
+    if (droppedCard === undefined) {
+        return;
+    }
+
+    const groupUnderCard = groupsOnMap.value.find(({ cardIds, box }) => !cardIds.includes(droppedCard.id)
+        && boxContains(box, centerOf(boxOfCard(droppedCard))));
+
+    if (groupUnderCard !== undefined) {
+        projectMap.joinGroup(droppedCard.id, groupUnderCard.group);
+    }
+}
+
+function showCard(card: TableCard): void {
+    const box = collapsedGroupByCardId.value.get(card.id)?.box ?? boxOfCard(card);
+    const center = centerOf(box);
+
+    void setCenter(center.x, center.y, { zoom: 1, duration: 300 });
+}
+
+function showEverything(): void {
+    const boxes = cards.value.map(boxOfCard);
+
+    // Vue Flow's own version leaves out cards that were not on the screen yet.
+    if (boxes.length > 0) {
+        void fitBounds(boxAround(boxes), { padding: 0.1, duration: 300 });
+    }
+}
+
+defineExpose({ showCard, showEverything });
+</script>
+
+<template>
+    <VueFlow
+        :nodes="nodes"
+        :edges="edges"
+        :connection-mode="ConnectionMode.Loose"
+        nodes-draggable
+        nodes-focusable
+        :pan-on-drag="true"
+        zoom-on-scroll
+        zoom-on-pinch
+        prevent-scrolling
+        :zoom-on-double-click="false"
+        :nodes-connectable="false"
+        :elements-selectable="false"
+        :delete-key-code="null"
+        :min-zoom="0.05"
+        :max-zoom="2"
+        only-render-visible-elements
+        @node-click="handleClick"
+        @node-drag="followDrag"
+        @node-drag-stop="finishDrag"
+    >
+        <template #node-table-card="{ data }">
+            <TableCardBox v-bind="data" />
+        </template>
+        <template #node-group-box="{ data }">
+            <GroupBox v-bind="data" @remove="projectMap.removeGroup(data.group)" @highlight="projectMap.highlight(data.group.cardIds)" />
+        </template>
+        <Background :gap="24" :size="1.5" color="var(--grid-dot)" />
+        <MiniMap v-if="cards.length > fewestCardsWithMiniMap" pannable zoomable node-color="var(--minimap-card)" />
+        <Controls :show-interactive="false" />
+    </VueFlow>
+</template>

@@ -1,0 +1,39 @@
+import type { MapLayout } from './mapTypes';
+import type { ScanResult } from './scanTypes';
+
+const pageElement = document.querySelector<HTMLElement>('#eyebeam');
+const pageAddress = (pageElement?.dataset.pageAddress ?? '/eyebeam').replace(/\/$/, '');
+const forgeryToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+
+export const projectName = pageElement?.dataset.projectName ?? '';
+
+async function sendRequest<ResponseContent>(path: string, options: RequestInit = {}): Promise<ResponseContent> {
+    const response = await fetch(`${pageAddress}/${path}`, {
+        ...options,
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': forgeryToken,
+        },
+    });
+
+    if (!response.ok) {
+        const errorContent: { message?: string } = await response.json().catch(() => ({}));
+
+        throw new Error(errorContent.message || `The project answered with error ${response.status}.`);
+    }
+
+    return await response.json() as ResponseContent;
+}
+
+export function requestScan(): Promise<ScanResult> {
+    return sendRequest('scan');
+}
+
+export function requestSavedLayout(): Promise<MapLayout> {
+    return sendRequest('layout');
+}
+
+export function sendLayout(layout: MapLayout): Promise<unknown> {
+    return sendRequest('layout', { method: 'PUT', body: JSON.stringify(layout) });
+}

@@ -54,8 +54,29 @@ jobs:
           DB_USERNAME: demo_shop
           DB_PASSWORD: demo_shop
 
+  page:
+    name: Page
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      - run: npm run build
+
+      - name: Check that the built page in dist is up to date
+        run: git diff --exit-code --stat -- dist
+
   docker-setup:
-    name: Docker setup
+    name: Docker setup and browser tests
     runs-on: ubuntu-latest
 
     steps:
@@ -64,6 +85,17 @@ jobs:
       - run: docker compose up --build --detach --wait
 
       - run: docker compose exec --no-TTY demo-shop php artisan eyebeam:scan
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run test:browser
 
       - if: failure()
         run: docker compose logs
