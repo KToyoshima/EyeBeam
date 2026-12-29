@@ -4,6 +4,7 @@ import type { Edge, Node, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue';
 import { computed } from 'vue';
 import { boxAround, boxContains, cardHeight, cardWidth, centerOf, collapsedGroupHeight, collapsedGroupWidth } from '../cardSize';
 import type { MapBox, RelationshipLine, TableCard, TableGroup } from '../mapTypes';
+import type { CardEffects, LineEffect, PlaybackFrame } from '../playback';
 import type { ProjectMap } from '../useProjectMap';
 import GroupBox from './GroupBox.vue';
 import MovingLine from './MovingLine.vue';
@@ -13,8 +14,9 @@ const mostLinesWithLabels = 40;
 const mostLinesThatMove = 80;
 const fewestCardsWithMiniMap = 15;
 
-const { projectMap } = defineProps<{ projectMap: ProjectMap }>();
-const { cards, cardsById, highlightedCardIds, layout, lines, openedCardId } = projectMap;
+const { projectMap, playbackFrame } = defineProps<{ projectMap: ProjectMap; playbackFrame: PlaybackFrame | null }>();
+const emit = defineEmits<{ leavePlayback: [] }>();
+const { cards, cardsById, layout, lines, openedCardId } = projectMap;
 const { fitBounds, setCenter } = useVueFlow();
 
 type TableCardNode = Node<{
@@ -23,17 +25,23 @@ type TableCardNode = Node<{
     isHighlighted: boolean;
     isFaded: boolean;
     isOpened: boolean;
+    effects: CardEffects | undefined;
 }, 'table-card'>;
 
 type GroupBoxNode = Node<{ group: TableGroup; numberOfCards: number; isFaded: boolean }, 'group-box'>;
 
-type LineOnMap = Edge<{ isMoving: boolean; distanceFromCard: number }, 'moving-line'>;
+type LineOnMap = Edge<{ isMoving: boolean; distanceFromCard: number; effect: LineEffect | undefined; frameId: string | undefined }, 'moving-line'>;
 
 interface GroupOnMap {
     group: TableGroup;
     cardIds: string[];
     box: MapBox;
 }
+
+/** While a scenario is shown, the tables of its current step stand out. */
+const highlightedCardIds = computed<ReadonlySet<string>>(() => playbackFrame === null || playbackFrame.effectsByCardId.size === 0
+    ? projectMap.highlightedCardIds.value
+    : new Set(playbackFrame.effectsByCardId.keys()));
 
 const hasHighlight = computed(() => highlightedCardIds.value.size > 0);
 
@@ -100,6 +108,7 @@ const nodes = computed<(TableCardNode | GroupBoxNode)[]>(() => [
                 isHighlighted: highlightedCardIds.value.has(card.id),
                 isFaded: hasHighlight.value && !highlightedCardIds.value.has(card.id),
                 isOpened: openedCardId.value === card.id,
+                effects: playbackFrame?.effectsByCardId.get(card.id),
             },
         };
     }),
@@ -171,7 +180,8 @@ function createEdge(line: RelationshipLine): LineOnMap | null {
     }
 
     const [keySide, referencedSide] = chooseSides(keyEnd.box, referencedEnd.box);
-    const isHighlighted = highlightedCardIds.value.has(line.keyCardId) && highlightedCardIds.value.has(line.referencedCardId);
+    const effect = playbackFrame?.effectsByLineId.get(line.id);
+    const isHighlighted = effect !== undefined || (highlightedCardIds.value.has(line.keyCardId) && highlightedCardIds.value.has(line.referencedCardId));
     const showsLabel = !touchesCollapsedGroup && (isHighlighted || (!hasHighlight.value && lines.value.length <= mostLinesWithLabels));
 
     return {
@@ -186,8 +196,10 @@ function createEdge(line: RelationshipLine): LineOnMap | null {
         markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: isHighlighted ? 'var(--beam)' : 'var(--line)' },
         data: {
             // On a large map only the highlighted lines move, to keep it fast and readable.
-            isMoving: isHighlighted || (!hasHighlight.value && lines.value.length <= mostLinesThatMove),
+            isMoving: (isHighlighted && effect === undefined) || (!hasHighlight.value && lines.value.length <= mostLinesThatMove),
             distanceFromCard: line.keyCardId === line.referencedCardId ? 56 : 20,
+            effect,
+            frameId: playbackFrame?.id,
         },
         zIndex: isHighlighted ? 2 : -2,
         class: {
@@ -195,12 +207,19 @@ function createEdge(line: RelationshipLine): LineOnMap | null {
             'without-foreign-key': !line.hasForeignKey,
             'is-highlighted': isHighlighted,
             'is-faded': hasHighlight.value && !isHighlighted,
+            'is-broken': effect?.kind === 'left-behind',
         },
     };
 }
 
 function handleClick({ node }: NodeMouseEvent): void {
     if (!cardsById.value.has(node.id)) {
+        return;
+    }
+
+    if (playbackFrame !== null) {
+        emit('leavePlayback');
+
         return;
     }
 

@@ -5,6 +5,8 @@ namespace EyeBeam\Tests;
 use App\Models\Customer;
 use EyeBeam\Simulation\Results\ScenarioResult;
 use EyeBeam\Simulation\ScenarioProcess;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\File;
 use Mockery\MockInterface;
 
 class ScenarioTest extends SimulationTestCase
@@ -69,6 +71,27 @@ class ScenarioTest extends SimulationTestCase
 
         $this->assertSame('could-not-run', $result->status);
         $this->assertStringContainsString('stopped unexpectedly', $result->explanation);
+    }
+
+    public function test_a_run_that_takes_too_long_is_stopped(): void
+    {
+        File::put($this->projectFolder.'/artisan', '<?php sleep(20);');
+        $scenarioProcess = new ScenarioProcess(new Filesystem, $this->projectFolder, timeLimitInSeconds: 1);
+
+        $result = $scenarioProcess->run($this->exampleScenario());
+
+        $this->assertStringContainsString('stopped after 1 seconds', $result->explanation);
+    }
+
+    public function test_only_one_simulation_runs_at_a_time(): void
+    {
+        $this->putJson('/eyebeam/scenarios', ['scenarios' => [$this->exampleScenario()]])->assertOk();
+        $lockFile = fopen(sys_get_temp_dir().'/eyebeam-simulation-'.md5(base_path()).'.lock', 'c');
+        flock($lockFile, LOCK_EX);
+
+        $this->artisan('eyebeam:simulate', ['scenarioName' => 'New customers'])
+            ->expectsOutputToContain('still running')
+            ->assertFailed();
     }
 
     public function test_a_saved_scenario_runs_from_the_terminal(): void

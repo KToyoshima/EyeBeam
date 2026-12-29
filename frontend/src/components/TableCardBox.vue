@@ -4,16 +4,22 @@ import { computed } from 'vue';
 import { shortClassName } from '../buildMap';
 import { visibleColumns } from '../cardSize';
 import type { TableCard } from '../mapTypes';
+import { describeEffect } from '../playback';
+import type { CardEffects, EffectKind } from '../playback';
 
-const { card, showsOnlyKeyColumns } = defineProps<{
+const { card, effects, showsOnlyKeyColumns } = defineProps<{
     card: TableCard;
     showsOnlyKeyColumns: boolean;
     isHighlighted: boolean;
     isFaded: boolean;
     isOpened: boolean;
+    effects?: CardEffects;
 }>();
 
 const columns = computed(() => visibleColumns(card, showsOnlyKeyColumns));
+
+const shownEffects = computed(() => (Object.entries(effects ?? {}) as [EffectKind, number][])
+    .map(([kind, numberOfRecords]) => ({ kind, text: describeEffect(kind, numberOfRecords) })));
 
 const modelDescription = computed(() => {
     if (card.models.length > 0) {
@@ -27,8 +33,11 @@ const modelDescription = computed(() => {
 <template>
     <div
         class="table-card"
-        :class="{ 'is-highlighted': isHighlighted, 'is-faded': isFaded, 'is-opened': isOpened, 'has-no-table': !card.tableExists }"
+        :class="{ 'is-highlighted': isHighlighted, 'is-faded': isFaded, 'is-opened': isOpened, 'has-no-table': !card.tableExists, 'has-records-left-behind': effects?.['left-behind'] }"
     >
+        <p v-if="shownEffects.length > 0" class="card-effects">
+            <span v-for="{ kind, text } in shownEffects" :key="kind" :class="`effect-${kind}`">{{ text }}</span>
+        </p>
         <header>
             <Handle id="header:left" type="source" :position="Position.Left" />
             <Handle id="header:right" type="source" :position="Position.Right" />
