@@ -162,6 +162,31 @@ async function openMapWithCollapsedGroup(page: Page): Promise<void> {
     await page.waitForTimeout(500);
 }
 
+test('dots move along the lines, and only along highlighted lines during a highlight', async ({ page }) => {
+    const movingDots = page.locator('.moving-dots');
+    const readDotPosition = () => movingDots.first().evaluate((element) => getComputedStyle(element).strokeDashoffset);
+
+    await expect(movingDots).toHaveCount(11);
+    const positionAtStart = await readDotPosition();
+    await expect.poll(readDotPosition).not.toBe(positionAtStart);
+
+    await page.getByRole('checkbox', { name: 'Highlight customers', exact: true }).check();
+    await page.getByRole('checkbox', { name: 'Highlight orders', exact: true }).check();
+    await expect(movingDots).toHaveCount(1);
+});
+
+test('every label has a background, so its line does not run through the words', async ({ page }) => {
+    const labels = page.locator('.vue-flow__edge-textwrapper');
+    await expect(labels.first()).toBeVisible();
+    await expect(page.locator('.vue-flow__edge-textbg')).toHaveCount(await labels.count());
+});
+
+test('the lines stand still for people who prefer less motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('.moving-dots').first()).toBeHidden();
+    await expect(page.locator('.relationship-line')).toHaveCount(11);
+});
+
 test('search finds a column and highlights its tables', async ({ page }) => {
     await page.getByRole('searchbox').fill('customer_id');
     await expect(page.locator('.table-rows li')).toHaveCount(3);

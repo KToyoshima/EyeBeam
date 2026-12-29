@@ -6,9 +6,11 @@ import { boxAround, boxContains, cardHeight, cardWidth, centerOf, collapsedGroup
 import type { MapBox, RelationshipLine, TableCard, TableGroup } from '../mapTypes';
 import type { ProjectMap } from '../useProjectMap';
 import GroupBox from './GroupBox.vue';
+import MovingLine from './MovingLine.vue';
 import TableCardBox from './TableCardBox.vue';
 
 const mostLinesWithLabels = 40;
+const mostLinesThatMove = 80;
 const fewestCardsWithMiniMap = 15;
 
 const { projectMap } = defineProps<{ projectMap: ProjectMap }>();
@@ -24,6 +26,8 @@ type TableCardNode = Node<{
 }, 'table-card'>;
 
 type GroupBoxNode = Node<{ group: TableGroup; numberOfCards: number; isFaded: boolean }, 'group-box'>;
+
+type LineOnMap = Edge<{ isMoving: boolean; distanceFromCard: number }, 'moving-line'>;
 
 interface GroupOnMap {
     group: TableGroup;
@@ -138,8 +142,8 @@ function chooseSides(keyBox: MapBox, referencedBox: MapBox): [keySide: string, r
     return ['right', 'right'];
 }
 
-const edges = computed<Edge[]>(() => {
-    const edgesById = new Map<string, Edge>();
+const edges = computed<LineOnMap[]>(() => {
+    const edgesById = new Map<string, LineOnMap>();
 
     for (const line of lines.value) {
         const edge = createEdge(line);
@@ -152,7 +156,7 @@ const edges = computed<Edge[]>(() => {
     return [...edgesById.values()];
 });
 
-function createEdge(line: RelationshipLine): Edge | null {
+function createEdge(line: RelationshipLine): LineOnMap | null {
     const keyEnd = endOfLine(line.keyCardId, line.keyColumnName);
     const referencedEnd = endOfLine(line.referencedCardId, line.referencedColumnName);
 
@@ -173,14 +177,18 @@ function createEdge(line: RelationshipLine): Edge | null {
     return {
         // Lines from a collapsed group to the same column look the same, so they share an id.
         id: `${keyEnd.nodeId}/${keyEnd.handleName} -> ${referencedEnd.nodeId}/${referencedEnd.handleName}`,
-        type: 'smoothstep',
+        type: 'moving-line',
         source: keyEnd.nodeId,
         sourceHandle: `${keyEnd.handleName}:${keySide}`,
         target: referencedEnd.nodeId,
         targetHandle: `${referencedEnd.handleName}:${referencedSide}`,
         label: showsLabel ? line.label : undefined,
         markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: isHighlighted ? 'var(--beam)' : 'var(--line)' },
-        pathOptions: { offset: line.keyCardId === line.referencedCardId ? 56 : 20 },
+        data: {
+            // On a large map only the highlighted lines move, to keep it fast and readable.
+            isMoving: isHighlighted || (!hasHighlight.value && lines.value.length <= mostLinesThatMove),
+            distanceFromCard: line.keyCardId === line.referencedCardId ? 56 : 20,
+        },
         zIndex: isHighlighted ? 2 : -2,
         class: {
             'relationship-line': true,
@@ -285,6 +293,9 @@ defineExpose({ showCard, showEverything });
         </template>
         <template #node-group-box="{ data }">
             <GroupBox v-bind="data" @remove="projectMap.removeGroup(data.group)" @highlight="projectMap.highlight(data.group.cardIds)" />
+        </template>
+        <template #edge-moving-line="lineProps">
+            <MovingLine v-bind="lineProps" />
         </template>
         <Background :gap="24" :size="1.5" color="var(--grid-dot)" />
         <MiniMap v-if="cards.length > fewestCardsWithMiniMap" pannable zoomable node-color="var(--minimap-card)" />

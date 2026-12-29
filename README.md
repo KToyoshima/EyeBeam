@@ -43,7 +43,9 @@ data too.
 - **Group tables** by highlighting them and choosing Group. Drag a card onto a
   group to add it. Collapse a group to show it as one card.
 - **Read the lines.** A solid line has a foreign key in the database. A dashed
-  line exists only in the code of the models.
+  line exists only in the code of the models. Dots move from the column that
+  stores a key to the column it points at. They are off if your computer is set
+  to reduce motion.
 - **Search** for a table, model or column. Press Enter to highlight every match.
 - **Choose Scan again** after you change your models or run a migration.
 
