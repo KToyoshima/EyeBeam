@@ -1,8 +1,9 @@
 name: Tests
 
+# Every push is tested. A pull request is only tested separately when it comes
+# from a copy of the repository, because its pushes happen there.
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -11,6 +12,7 @@ permissions:
 jobs:
   tests:
     name: PHP ${{ matrix.php-version }}, ${{ matrix.database }}
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     strategy:
@@ -56,6 +58,7 @@ jobs:
 
   page:
     name: Page
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     steps:
@@ -77,6 +80,7 @@ jobs:
 
   docker-setup:
     name: Docker setup and browser tests
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     steps:
