@@ -1,0 +1,45 @@
+{
+    "name": "ktoyoshima/eyebeam",
+    "description": "See, edit and simulate the models and tables of a Laravel project.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["laravel", "eloquent", "database", "relationships", "diagram"],
+    "require": {
+        "php": "^8.3",
+        "illuminate/console": "^13.0",
+        "illuminate/database": "^13.0",
+        "illuminate/support": "^13.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.0",
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "EyeBeam\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\": "demo-shop/app/",
+            "Database\\Factories\\": "demo-shop/database/factories/",
+            "Database\\Seeders\\": "demo-shop/database/seeders/",
+            "EyeBeam\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "format": "pint"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "EyeBeam\\EyeBeamServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

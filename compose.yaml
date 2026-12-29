@@ -1,0 +1,45 @@
+name: eyebeam
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: demo_shop
+      MYSQL_USER: demo_shop
+      MYSQL_PASSWORD: demo_shop
+      MYSQL_ROOT_PASSWORD: demo_shop
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+    healthcheck:
+      # The address matters: while MySQL sets itself up, it answers only on its socket.
+      test: ["CMD", "mysqladmin", "ping", "--host=127.0.0.1", "--user=demo_shop", "--password=demo_shop"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  demo-shop:
+    build: docker
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # These win over a .env file that was made for running without Docker.
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: demo_shop
+      DB_USERNAME: demo_shop
+      DB_PASSWORD: demo_shop
+    ports:
+      - "127.0.0.1:${DEMO_SHOP_PORT:-8000}:8000"
+    volumes:
+      - .:/eyebeam
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:8000/up"]
+      interval: 3s
+      timeout: 5s
+      retries: 100
+
+volumes:
+  mysql-data:
