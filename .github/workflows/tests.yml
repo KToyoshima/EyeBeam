@@ -1,0 +1,69 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php-version }}, ${{ matrix.database }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ['8.3', '8.4', '8.5']
+        database: [sqlite, mysql]
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: eyebeam_tests
+          MYSQL_USER: demo_shop
+          MYSQL_PASSWORD: demo_shop
+          MYSQL_ROOT_PASSWORD: demo_shop
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=demo_shop --password=demo_shop"
+          --health-interval=2s
+          --health-timeout=5s
+          --health-retries=60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+
+      - run: composer install --no-interaction --prefer-dist
+
+      - run: vendor/bin/pint --test
+
+      - run: composer test
+        env:
+          EYEBEAM_TEST_CONNECTION: ${{ matrix.database }}
+          DB_HOST: 127.0.0.1
+          DB_USERNAME: demo_shop
+          DB_PASSWORD: demo_shop
+
+  docker-setup:
+    name: Docker setup
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: docker compose up --build --detach --wait
+
+      - run: docker compose exec --no-TTY demo-shop php artisan eyebeam:scan
+
+      - if: failure()
+        run: docker compose logs
