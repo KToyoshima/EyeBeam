@@ -100,8 +100,10 @@ test('a moved card stays in place after a reload', async ({ page }) => {
 test('several tables can be highlighted, saved and highlighted again', async ({ page }) => {
     await findCard(page, 'orders').click();
     await findCard(page, 'products').click();
-    // The details panel now covers part of the map, so use the list for the last one.
-    await page.getByRole('checkbox', { name: 'Highlight order_product', exact: true }).check();
+    // The details panel takes the place of the part of the map with the last card.
+    await page.getByRole('button', { name: 'Close the details' }).click();
+    await findCard(page, 'order_product').click();
+    await page.getByRole('button', { name: 'Close the details' }).click();
 
     await expect(page.locator('.table-card.is-highlighted')).toHaveCount(3);
     await expect(page.locator('.table-card.is-faded')).toHaveCount(8);
