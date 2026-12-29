@@ -243,7 +243,15 @@ function showEverything(): void {
 
     // Vue Flow's own version leaves out cards that were not on the screen yet.
     if (boxes.length > 0) {
-        void fitBounds(boxAround(boxes), { padding: 0.1, duration: 300 });
+        const box = boxAround(boxes);
+        const margin = { x: box.width * 0.04, y: box.height * 0.04 };
+
+        void fitBounds({
+            x: box.x - margin.x,
+            y: box.y - margin.y,
+            width: box.width + margin.x * 2,
+            height: box.height + margin.y * 2,
+        }, { duration: 300 });
     }
 }
 
