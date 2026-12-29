@@ -53,3 +53,17 @@ jobs:
           DB_HOST: 127.0.0.1
           DB_USERNAME: demo_shop
           DB_PASSWORD: demo_shop
+
+  docker-setup:
+    name: Docker setup
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: docker compose up --build --detach --wait
+
+      - run: docker compose exec --no-TTY demo-shop php artisan eyebeam:scan
+
+      - if: failure()
+        run: docker compose logs
