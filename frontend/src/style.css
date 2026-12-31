@@ -751,6 +751,34 @@ input[type='checkbox'] {
     background: var(--surface-raised);
 }
 
+.approval-request {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    border-left: 4px solid var(--draft);
+    background: var(--surface-raised);
+}
+
+.approval-request p {
+    flex: 1 1 320px;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.draft-list li .ai-tag {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 6px;
+    border: 1px solid var(--draft);
+    border-radius: 8px;
+    color: var(--draft);
+    font-size: 11px;
+    font-weight: 650;
+}
+
 .draft-list .main-button {
     margin-top: 8px;
 }

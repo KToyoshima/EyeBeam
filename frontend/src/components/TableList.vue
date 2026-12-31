@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { shortClassName } from '../buildMap';
+import { isMadeByAiTool } from '../madeByAiTool';
 import type { TableCard } from '../mapTypes';
 import type { ScanProblem } from '../scanTypes';
 import { searchCards } from '../searchCards';
@@ -61,6 +62,7 @@ function findCardOfProblem(problem: ScanProblem): TableCard | undefined {
                     <li v-for="listedDraft in allDrafts" :key="listedDraft.draft.id">
                         <button type="button" @click="drafts.edit(listedDraft)">
                             {{ drafts.describeDraft(listedDraft) }}
+                            <small v-if="isMadeByAiTool(listedDraft)" class="ai-tag" title="Drafted by an AI tool">AI</small>
                             <small v-if="draftProblems.some((problem) => problem.isBlocking && problem.draftId === listedDraft.draft.id)" class="is-not-met">Fix first</small>
                         </button>
                     </li>

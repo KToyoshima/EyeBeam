@@ -21,12 +21,13 @@ class SimulationProcess
     ) {}
 
     /**
+     * @param  int  $extraSeconds  On top of the time limit for simulations.
      * @param  array<string, mixed>  $input  What the command finds in input.json in its working folder.
      * @return array<string, mixed> What the command left in result.json.
      *
      * @throws SimulationProblem
      */
-    public function run(string $commandName, array $input): array
+    public function run(string $commandName, array $input, int $extraSeconds = 0): array
     {
         $phpProgram = (new PhpExecutableFinder)->find(false);
 
@@ -42,7 +43,7 @@ class SimulationProcess
             $process = new Process(
                 [$phpProgram, 'artisan', $commandName, "--working-folder={$workingFolder}", '--no-interaction', '--no-ansi'],
                 $this->projectFolder,
-                timeout: $this->timeLimitInSeconds,
+                timeout: $this->timeLimitInSeconds + $extraSeconds,
             );
             $process->run();
 

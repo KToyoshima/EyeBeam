@@ -2,7 +2,10 @@
 
 namespace EyeBeam;
 
+use EyeBeam\AiTools\EyeBeamServer;
+use EyeBeam\Approvals\ApprovalRequests;
 use EyeBeam\CodeChanges\ProjectFiles;
+use EyeBeam\Commands\AnswerAiToolCommand;
 use EyeBeam\Commands\PreviewMigrationsCommand;
 use EyeBeam\Commands\ScanProjectCommand;
 use EyeBeam\Commands\SimulateScenarioCommand;
@@ -18,6 +21,7 @@ use EyeBeam\Simulation\SimulationProcess;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Mcp\Server\Registrar;
 
 class EyeBeamServiceProvider extends ServiceProvider
 {
@@ -48,6 +52,12 @@ class EyeBeamServiceProvider extends ServiceProvider
             timeLimitInSeconds: $application['config']->get('eyebeam.simulation.time_limit_in_seconds'),
         ));
 
+        // A question to one person does not belong in Git, unlike the other files.
+        $this->app->bind(ApprovalRequests::class, fn (Application $application): ApprovalRequests => new ApprovalRequests(new SavedJsonFile(
+            filesystem: $application->make(Filesystem::class),
+            filePath: $application->storagePath('app/eyebeam-approval-request.json'),
+        )));
+
         $this->app->bind(ProjectFiles::class, fn (Application $application): ProjectFiles => new ProjectFiles(
             filesystem: $application->make(Filesystem::class),
             projectFolder: $application->basePath(),
@@ -77,7 +87,8 @@ class EyeBeamServiceProvider extends ServiceProvider
                 __DIR__.'/../config/eyebeam.php' => config_path('eyebeam.php'),
             ], 'eyebeam-config');
 
-            $this->commands([PreviewMigrationsCommand::class, ScanProjectCommand::class, SimulateScenarioCommand::class]);
+            $this->callAfterResolving(Registrar::class, fn (Registrar $registrar) => $registrar->local('eyebeam', EyeBeamServer::class));
+            $this->commands([AnswerAiToolCommand::class, PreviewMigrationsCommand::class, ScanProjectCommand::class, SimulateScenarioCommand::class]);
         }
     }
 

@@ -9,6 +9,7 @@ use EyeBeam\Scanning\Results\ScannedRelationship;
 use EyeBeam\Scanning\Results\ScannedTable;
 use EyeBeam\Scanning\Results\ScanResult;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Mcp\Server\McpServiceProvider;
 use Orchestra\Testbench\TestCase as TestbenchTestCase;
 
 abstract class TestCase extends TestbenchTestCase
@@ -17,7 +18,7 @@ abstract class TestCase extends TestbenchTestCase
 
     protected function getPackageProviders($app): array
     {
-        return [EyeBeamServiceProvider::class];
+        return [McpServiceProvider::class, EyeBeamServiceProvider::class];
     }
 
     protected function defineEnvironment($app): void

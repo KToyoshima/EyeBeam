@@ -1,10 +1,11 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { createId } from './createId';
+import { mergeScenarios } from './mergeScenarios';
 import { buildPlaybackFrame } from './playback';
 import type { PlaybackFrame } from './playback';
 import type { Scenario, ScenarioResult } from './scenarioTypes';
 import { createStep, suggestScenario } from './scenarioSteps';
-import { requestSavedScenarios, requestSimulation, sendScenarios } from './serverRequests';
+import { ChangedSomewhereElse, requestSavedScenarios, requestSimulation, sendScenarios } from './serverRequests';
 import type { ProjectMap } from './useProjectMap';
 
 const waitBeforeSavingInMilliseconds = 400;
@@ -42,32 +43,87 @@ export function useSimulation(projectMap: ProjectMap) {
 
     let hasLoadedScenarios = false;
     let isSavingAllowed = false;
+    let hasUnsavedChanges = false;
+    let knownFingerprint = '';
+    let knownScenarioIds: ReadonlySet<string> = new Set();
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     let playbackTimer: ReturnType<typeof setTimeout> | undefined;
     let lastSave: Promise<void> = Promise.resolve();
 
-    async function saveScenarios(): Promise<void> {
+    async function saveScenarios(canMerge = true): Promise<void> {
         try {
-            await sendScenarios(scenarios.value);
+            hasUnsavedChanges = false;
+            const sentScenarioIds = new Set(scenarios.value.map((scenario) => scenario.id));
+            knownFingerprint = (await sendScenarios(scenarios.value, knownFingerprint)).fingerprint;
+            knownScenarioIds = sentScenarioIds;
             saveError.value = null;
         } catch (error) {
+            hasUnsavedChanges = true;
+
+            if (error instanceof ChangedSomewhereElse && canMerge) {
+                await addNewSavedScenarios();
+
+                return;
+            }
+
             saveError.value = `The last change to your scenarios is not saved. ${describeError(error)}`;
         }
     }
 
-    watch(scenarios, () => {
-        // A result only says something about the steps that were run.
-        clearResult();
+    async function addNewSavedScenarios(): Promise<void> {
+        try {
+            const saved = await requestSavedScenarios();
+            scenarios.value = mergeScenarios(scenarios.value, saved.scenarios, knownScenarioIds);
+            knownFingerprint = saved.fingerprint;
+        } catch (error) {
+            saveError.value = `The last change to your scenarios is not saved. ${describeError(error)}`;
 
+            return;
+        }
+
+        await saveScenarios(false);
+    }
+
+    /** Runs when the page hears about the saved scenarios. */
+    async function loadWhenChanged(savedFingerprint: string): Promise<void> {
+        await lastSave;
+
+        // Unsaved changes are merged when they are saved.
+        if (!isSavingAllowed || hasUnsavedChanges || savedFingerprint === knownFingerprint) {
+            return;
+        }
+
+        const saved = await requestSavedScenarios();
+
+        if (hasUnsavedChanges) {
+            return;
+        }
+
+        scenarios.value = saved.scenarios;
+        rememberSaved(saved);
+        selectedScenarioId.value = selectedScenario.value?.id ?? scenarios.value[0]?.id ?? null;
+        await nextTick();
+        clearTimeout(saveTimer);
+        hasUnsavedChanges = false;
+    }
+
+    function rememberSaved(saved: { scenarios: Scenario[]; fingerprint: string }): void {
+        knownFingerprint = saved.fingerprint;
+        knownScenarioIds = new Set(saved.scenarios.map((scenario) => scenario.id));
+    }
+
+    // A result only says something about the steps that were run.
+    watch(() => JSON.stringify(selectedScenario.value), clearResult);
+
+    watch(scenarios, () => {
         if (isSavingAllowed) {
+            hasUnsavedChanges = true;
             clearTimeout(saveTimer);
             saveTimer = setTimeout(() => {
-                lastSave = lastSave.then(saveScenarios);
+                lastSave = lastSave.then(() => saveScenarios());
             }, waitBeforeSavingInMilliseconds);
         }
     }, { deep: true });
-
-    watch(selectedScenarioId, clearResult);
 
     function clearResult(): void {
         pause();
@@ -84,7 +140,9 @@ export function useSimulation(projectMap: ProjectMap) {
         }
 
         try {
-            scenarios.value = await requestSavedScenarios();
+            const saved = await requestSavedScenarios();
+            scenarios.value = saved.scenarios;
+            rememberSaved(saved);
             isSavingAllowed = true;
         } catch (error) {
             // Saving now would replace a file that the person may want to repair.
@@ -102,6 +160,7 @@ export function useSimulation(projectMap: ProjectMap) {
         await nextTick();
         // The suggestion is saved once the person changes something.
         clearTimeout(saveTimer);
+        hasUnsavedChanges = false;
     }
 
     function close(): void {
@@ -196,6 +255,7 @@ export function useSimulation(projectMap: ProjectMap) {
         isOpen,
         isPlaying,
         isRunning,
+        loadWhenChanged,
         models,
         open,
         pause,

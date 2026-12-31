@@ -29,4 +29,9 @@ class ScenarioFile
     {
         $this->savedFile->save(['scenarios' => $scenarios]);
     }
+
+    public function fingerprint(): string
+    {
+        return $this->savedFile->fingerprint();
+    }
 }

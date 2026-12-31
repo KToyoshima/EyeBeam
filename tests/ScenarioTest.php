@@ -30,12 +30,12 @@ class ScenarioTest extends SimulationTestCase
 
     public function test_saved_scenarios_can_be_read_back(): void
     {
-        $this->getJson('/eyebeam/scenarios')->assertOk()->assertExactJson(['scenarios' => []]);
+        $this->getJson('/eyebeam/scenarios')->assertOk()->assertJsonPath('scenarios', []);
 
         $content = ['scenarios' => [$this->exampleScenario()]];
 
         $this->putJson('/eyebeam/scenarios', $content)->assertOk();
-        $this->getJson('/eyebeam/scenarios')->assertOk()->assertExactJson($content);
+        $this->getJson('/eyebeam/scenarios')->assertOk()->assertJsonPath('scenarios', $content['scenarios']);
         $this->assertFileExists($this->projectFolder.'/eyebeam/scenarios.json');
     }
 

@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue';
 import type { CodePreview, DatabasePreview } from './codeChangeTypes';
-import { createEmptyDrafts } from './draftTypes';
+import { isMadeByAiTool } from './madeByAiTool';
 import {
     requestCodePreview,
     requestDatabasePreview,
@@ -123,9 +123,7 @@ export function useCodeChanges(projectMap: ProjectMap, drafts: Drafts) {
         }
 
         const numberOfFiles = approvedPreview.files.length;
-        drafts.problems.value = [];
-        projectMap.useDrafts(createEmptyDrafts());
-
+        await drafts.load();
         await projectMap.scan();
         await openDatabase([
             `${numberOfFiles} ${numberOfFiles === 1 ? 'file' : 'files'} written to your project.`,
@@ -154,7 +152,11 @@ export function useCodeChanges(projectMap: ProjectMap, drafts: Drafts) {
         }
 
         await openCode();
-        await writeCode();
+
+        // The choice to skip the preview is about the person's own changes.
+        if (!drafts.allDrafts.value.some(isMadeByAiTool)) {
+            await writeCode();
+        }
     }
 
     return {

@@ -35,4 +35,9 @@ class DraftFile
     {
         $this->savedFile->save($drafts);
     }
+
+    public function fingerprint(): string
+    {
+        return $this->savedFile->fingerprint();
+    }
 }

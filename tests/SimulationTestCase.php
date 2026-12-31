@@ -7,6 +7,7 @@ use EyeBeam\EyeBeamServiceProvider;
 use EyeBeam\Simulation\ScenarioRunner;
 use EyeBeam\Simulation\WorkingFolder;
 use Illuminate\Filesystem\Filesystem;
+use Laravel\Mcp\Server\McpServiceProvider;
 use Orchestra\Testbench\TestCase as TestbenchTestCase;
 use PDO;
 use PDOStatement;
@@ -26,7 +27,7 @@ abstract class SimulationTestCase extends TestbenchTestCase
 
     protected function getPackageProviders($app): array
     {
-        return [EyeBeamServiceProvider::class];
+        return [McpServiceProvider::class, EyeBeamServiceProvider::class];
     }
 
     protected function defineEnvironment($app): void
