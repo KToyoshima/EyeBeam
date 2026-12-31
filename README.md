@@ -90,6 +90,23 @@ php artisan eyebeam:simulate "Delete one customer"
 Simulations work with MySQL, MariaDB and SQLite. MariaDB is not covered by the
 automatic tests yet.
 
+## Draft changes
+
+Try a change before you make it. Drafts are saved in `eyebeam/drafts.json`, so
+you can commit them for your team. Your code and your database stay as they are.
+
+- **Add model** drafts a model with its table and fields.
+- Select a table, then choose **Add fields** or **Add relationship**.
+- To draw a relationship, point at a table, then drag the round handle at its
+  bottom edge to another table. EyeBeam fills in the names that Laravel expects,
+  and you can change each of them.
+- Drafts have a dashed border or a purple line. Find them all under **Drafts**
+  in the list on the left, where you can also change or discard them.
+
+EyeBeam checks each draft against your project, for example for a table or a
+method that already exists. Simulations include every draft, so you can test a
+new relationship with sample data first.
+
 ## What a scan reports
 
 - Models and the table that each one uses

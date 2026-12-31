@@ -3,9 +3,10 @@ import { computed } from 'vue';
 import { describeRelationshipType, shortClassName } from '../buildMap';
 import type { TableCard } from '../mapTypes';
 import type { ScannedRelationship } from '../scanTypes';
+import type { Drafts } from '../useDrafts';
 import type { ProjectMap } from '../useProjectMap';
 
-const { card, projectMap } = defineProps<{ card: TableCard; projectMap: ProjectMap }>();
+const { card, drafts, projectMap } = defineProps<{ card: TableCard; drafts: Drafts; projectMap: ProjectMap }>();
 const emit = defineEmits<{ close: [] }>();
 
 const groupOfCard = computed(() => projectMap.layout.value.groups.find((group) => group.cardIds.includes(card.id)));
@@ -28,6 +29,11 @@ function describeType(relationship: ScannedRelationship): string {
             <button type="button" class="remove-button" aria-label="Close the details" @click="emit('close')">&times;</button>
         </header>
 
+        <div class="field-row">
+            <button v-if="card.tableExists && !(card.isDraft && card.isPivotTable)" type="button" @click="drafts.startFields(card)">Add fields</button>
+            <button v-if="card.tableExists && card.models[0]" type="button" @click="drafts.startRelationship(card.models[0].modelClass)">Add relationship</button>
+        </div>
+
         <p v-if="groupOfCard" class="group-membership">
             In the group {{ groupOfCard.name }}
             <button type="button" @click="projectMap.leaveGroup([card.id])">Take out</button>
@@ -40,11 +46,12 @@ function describeType(relationship: ScannedRelationship): string {
 
         <section v-for="model in card.models" :key="model.modelClass">
             <h3>{{ shortClassName(model.modelClass) }} model</h3>
-            <p class="file-path">{{ model.filePath }}</p>
+            <p class="file-path">{{ model.isDraft ? 'A draft, not in your code yet' : model.filePath }}</p>
             <ul v-if="model.relationships.length > 0" class="relationships">
                 <li v-for="relationship in model.relationships" :key="relationship.methodName">
                     <code>{{ relationship.methodName }}()</code>
                     <span>{{ describeType(relationship) }} <strong>{{ describeRelatedModel(relationship) }}</strong></span>
+                    <button v-if="relationship.draftId" type="button" class="draft-button" @click="drafts.editDraftWithId(relationship.draftId)">Edit draft</button>
                 </li>
             </ul>
             <p v-else class="quiet-text">This model has no relationships.</p>
@@ -58,6 +65,7 @@ function describeType(relationship: ScannedRelationship): string {
                         <th scope="row">{{ column.name }}</th>
                         <td>
                             {{ column.type }}
+                            <small v-if="column.isDraft" class="draft-mark">draft</small>
                             <small v-if="column.isPrimaryKey">primary key</small>
                             <small v-else-if="column.isUnique">unique</small>
                             <small v-if="column.canBeEmpty">can be empty</small>

@@ -84,6 +84,7 @@ function createTableCard(table: ScannedTable): TableCard {
         title: table.name,
         connectionName: table.connectionName,
         tableExists: true,
+        isDraft: table.isDraft ?? false,
         columns: table.columns,
         linkedColumnNames: new Set(),
         models: [],
@@ -98,6 +99,7 @@ function createCardWithoutTable(model: ScannedModel): TableCard {
         title: model.tableName,
         connectionName: model.connectionName,
         tableExists: false,
+        isDraft: false,
         columns: [],
         linkedColumnNames: new Set(),
         models: [model],
@@ -118,7 +120,7 @@ function buildLines(scanResult: ScanResult, cardsById: Map<string, TableCard>): 
     const linesById = new Map<string, RelationshipLine>();
     const relationshipTypesByLineId = new Map<string, Set<string>>();
 
-    const addLine = (keyColumn: ColumnReference, referencedColumn: ColumnReference, hasForeignKey: boolean): string | null => {
+    const addLine = (keyColumn: ColumnReference, referencedColumn: ColumnReference, hasForeignKey: boolean, isDraft: boolean): string | null => {
         const keyCard = findCard(cardsById, keyColumn);
         const referencedCard = findCard(cardsById, referencedColumn);
 
@@ -136,6 +138,7 @@ function buildLines(scanResult: ScanResult, cardsById: Map<string, TableCard>): 
                 referencedCardId: referencedCard.id,
                 referencedColumnName: referencedColumn.columnName,
                 hasForeignKey,
+                isDraft,
                 label: '',
             });
             relationshipTypesByLineId.set(lineId, new Set());
@@ -146,7 +149,7 @@ function buildLines(scanResult: ScanResult, cardsById: Map<string, TableCard>): 
 
     for (const relationship of scanResult.models.flatMap((model) => model.relationships)) {
         for (const columnLink of relationship.columnLinks) {
-            const lineId = addLine(columnLink.keyColumn, columnLink.referencedColumn, columnLink.hasForeignKey);
+            const lineId = addLine(columnLink.keyColumn, columnLink.referencedColumn, columnLink.hasForeignKey, relationship.draftId !== undefined);
 
             if (lineId !== null && !goesThroughAnotherModel(relationship)) {
                 relationshipTypesByLineId.get(lineId)?.add(relationship.type);
@@ -165,6 +168,7 @@ function buildLines(scanResult: ScanResult, cardsById: Map<string, TableCard>): 
                         columnName: foreignKey.referencedColumnNames[columnPosition] ?? '',
                     },
                     true,
+                    false,
                 );
             });
         }

@@ -6,7 +6,7 @@ import type { Simulation } from '../useSimulation';
 import StepEditor from './StepEditor.vue';
 import StepOutcome from './StepOutcome.vue';
 
-const { simulation } = defineProps<{ simulation: Simulation }>();
+const { simulation } = defineProps<{ simulation: Simulation; numberOfDrafts: number }>();
 const { isPlaying, isRunning, models, result, runError, saveError, scenarios, selectedScenario, selectedScenarioId, shownStepPosition } = simulation;
 
 const editedStepId = ref<string | null>(null);
@@ -82,6 +82,7 @@ function toggleEditing(step: ScenarioStep): void {
             <button type="button" class="remove-button" aria-label="Close the simulation" @click="simulation.close()">&times;</button>
         </header>
         <p class="quiet-text">Runs sample data through your real models, in a separate database. Your own data is not touched.</p>
+        <p v-if="numberOfDrafts > 0" class="draft-note">Includes your {{ numberOfDrafts === 1 ? 'draft' : `${numberOfDrafts} drafts` }}.</p>
         <p v-if="saveError" class="is-not-met" role="alert">{{ saveError }}</p>
 
         <div class="field-row">

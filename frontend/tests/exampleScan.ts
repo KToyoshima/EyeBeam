@@ -88,5 +88,6 @@ export function createExampleScan(): ScanResult {
             connectionName: 'mysql',
             tableName: 'gift_cards',
         }],
+        defaultConnectionName: 'mysql',
     };
 }

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { VueFlowProvider } from '@xyflow/vue';
-import { computed, nextTick, onMounted, useTemplateRef } from 'vue';
+import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import type { TableCard } from '../mapTypes';
 import { projectName } from '../serverRequests';
+import { useDrafts } from '../useDrafts';
 import { useProjectMap } from '../useProjectMap';
 import { useSimulation } from '../useSimulation';
 import CardDetails from './CardDetails.vue';
+import DraftPanel from './DraftPanel.vue';
 import HighlightBar from './HighlightBar.vue';
 import MapCanvas from './MapCanvas.vue';
 import SimulationPanel from './SimulationPanel.vue';
@@ -13,6 +15,8 @@ import TableList from './TableList.vue';
 
 const projectMap = useProjectMap();
 const { cards, highlightedCardIds, isScanning, layout, layoutError, openedCard, openedCardId, saveStatus, scanError } = projectMap;
+const drafts = useDrafts(projectMap);
+const { editedDraft } = drafts;
 const simulation = useSimulation(projectMap);
 const { isOpen: isSimulationOpen, playbackFrame } = simulation;
 const mapCanvas = useTemplateRef('mapCanvas');
@@ -38,6 +42,7 @@ async function arrangeEverything(): Promise<void> {
 
 async function toggleSimulation(): Promise<void> {
     openedCardId.value = null;
+    drafts.stopEditing();
 
     if (isSimulationOpen.value) {
         simulation.close();
@@ -50,7 +55,28 @@ async function toggleSimulation(): Promise<void> {
     mapCanvas.value?.showEverything();
 }
 
+/** A new card can be placed outside the part of the map that is on the screen. */
+watch(() => projectMap.drafts.value.models, async (models, previousModels) => {
+    const newModel = models.find((model) => !previousModels.some((previousModel) => previousModel.id === model.id));
+    const card = projectMap.cards.value.find((otherCard) => otherCard.title === newModel?.tableName && otherCard.connectionName === newModel.connectionName);
+
+    if (card !== undefined) {
+        await nextTick();
+        mapCanvas.value?.showCard(card);
+    }
+});
+
+function startRelationship(card: TableCard, relatedCard: TableCard): void {
+    const [model] = card.models;
+    const [relatedModel] = relatedCard.models;
+
+    if (model !== undefined && relatedModel !== undefined) {
+        drafts.startRelationship(model.modelClass, relatedModel.modelClass);
+    }
+}
+
 onMounted(async () => {
+    await drafts.load();
     await projectMap.start();
     await nextTick();
     mapCanvas.value?.showEverything();
@@ -63,6 +89,7 @@ onMounted(async () => {
             <h1>EyeBeam <span>{{ projectName }}</span></h1>
             <span class="status" role="status">{{ statusText }}</span>
             <label><input v-model="layout.showsOnlyKeyColumns" type="checkbox"> Key columns only</label>
+            <button type="button" :disabled="isScanning" @click="drafts.startModel()">Add model</button>
             <button type="button" :disabled="isScanning" @click="arrangeEverything">Arrange</button>
             <button type="button" :disabled="isScanning" @click="projectMap.scan()">Scan again</button>
             <button type="button" class="simulate-button" :aria-pressed="isSimulationOpen" :disabled="isScanning" @click="toggleSimulation">Simulate</button>
@@ -72,18 +99,19 @@ onMounted(async () => {
         <p v-if="layoutError" class="error-message" role="alert">{{ layoutError }}</p>
 
         <div class="page-content">
-            <TableList :project-map="projectMap" @show="showCard" />
+            <TableList :project-map="projectMap" :drafts="drafts" @show="showCard" />
             <main>
                 <VueFlowProvider>
-                    <MapCanvas ref="mapCanvas" :project-map="projectMap" :playback-frame="playbackFrame" @leave-playback="simulation.showStep(null)" />
+                    <MapCanvas ref="mapCanvas" :project-map="projectMap" :playback-frame="playbackFrame" @leave-playback="simulation.showStep(null)" @connect-cards="startRelationship" />
                 </VueFlowProvider>
                 <p v-if="!isScanning && !scanError && cards.length === 0" class="empty-map">
                     No tables or models were found. Run your migrations, then choose Scan again.
                 </p>
                 <HighlightBar v-if="highlightedCardIds.size > 0 && !playbackFrame" :project-map="projectMap" />
             </main>
-            <SimulationPanel v-if="isSimulationOpen" :simulation="simulation" />
-            <CardDetails v-else-if="openedCard" :card="openedCard" :project-map="projectMap" @close="openedCardId = null" />
+            <DraftPanel v-if="editedDraft" :drafts="drafts" />
+            <SimulationPanel v-else-if="isSimulationOpen" :simulation="simulation" :number-of-drafts="drafts.allDrafts.value.length" />
+            <CardDetails v-else-if="openedCard" :card="openedCard" :project-map="projectMap" :drafts="drafts" @close="openedCardId = null" />
         </div>
     </div>
 </template>

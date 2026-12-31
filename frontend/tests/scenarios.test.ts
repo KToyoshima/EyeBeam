@@ -31,6 +31,7 @@ const { cards, lines } = buildMap({
         createTable('reviews', ['id', 'customer_id']),
     ],
     problems: [],
+    defaultConnectionName: 'mysql',
 });
 
 const emptyStepResult: StepResult = {
