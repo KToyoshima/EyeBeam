@@ -3,9 +3,9 @@
 EyeBeam shows the models and tables of a Laravel project, and how they are
 connected.
 
-It is at an early stage. Today it draws a map of a project and points out where
-the code and the database do not match. Simulated data, and editing models and
-relationships, come next.
+It is at an early stage. Today it draws a map of a project, points out where the
+code and the database do not match, and runs sample data through the models.
+Editing models and relationships comes next.
 
 ## Requirements
 
@@ -51,6 +51,44 @@ data too.
 
 Positions, groups and highlights are saved in `eyebeam/map-layout.json` in your
 project. Commit that file to share the layout with your team.
+
+## Simulate
+
+Choose **Simulate** to run sample data through your real models and watch it on
+the map. EyeBeam suggests a first scenario. In the demo shop, it shows that
+deleting a customer leaves their reviews behind.
+
+A scenario is a list of steps:
+
+- **Create** records, with related records if you like
+- **Attach** records through a pivot table
+- **Load** records with their relationships
+- **Delete** the first record or all of them
+
+Each step can have expectations, such as a number of rows, no records left
+behind, or the database refusing the step. Records are made by your model
+factories. A model without a factory gets values that fit its columns.
+
+Scenarios are saved in `eyebeam/scenarios.json`. You can run one in the terminal
+too:
+
+```bash
+php artisan eyebeam:simulate "Delete one customer"
+```
+
+### What a simulation can touch
+
+- It runs in databases of its own, built from your migrations and emptied before
+  every run. They are named after yours, with `_eyebeam_simulation` at the end.
+  On MySQL, your database user needs permission to create one. If it has none,
+  EyeBeam shows the commands to run.
+- EyeBeam stops a simulation that opens any other database.
+- Emails, notifications, queued jobs and web requests made through Laravel are
+  listed and not sent. Files and cache entries are kept apart.
+- Code that contacts a service without Laravel's tools cannot be held back.
+
+Simulations work with MySQL, MariaDB and SQLite. MariaDB is not covered by the
+automatic tests yet.
 
 ## What a scan reports
 
@@ -100,7 +138,7 @@ npm run build
 ```
 
 Commit `dist/` together with your change. The browser tests use the running demo
-shop, and they clear its saved map layout:
+shop, and they clear its saved map layout and scenarios:
 
 ```bash
 npx playwright install chromium

@@ -6,10 +6,7 @@ RUN apt-get update \
     && docker-php-ext-install pdo_mysql
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
-COPY start-demo-shop.sh /usr/local/bin/start-demo-shop
 
 ENV COMPOSER_ALLOW_SUPERUSER=1
 
 WORKDIR /eyebeam/demo-shop
-
-CMD ["sh", "/usr/local/bin/start-demo-shop"]

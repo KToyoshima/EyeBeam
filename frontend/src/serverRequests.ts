@@ -1,4 +1,5 @@
 import type { MapLayout } from './mapTypes';
+import type { Scenario, ScenarioResult } from './scenarioTypes';
 import type { ScanResult } from './scanTypes';
 
 const pageElement = document.querySelector<HTMLElement>('#eyebeam');
@@ -36,4 +37,16 @@ export function requestSavedLayout(): Promise<MapLayout> {
 
 export function sendLayout(layout: MapLayout): Promise<unknown> {
     return sendRequest('layout', { method: 'PUT', body: JSON.stringify(layout) });
+}
+
+export async function requestSavedScenarios(): Promise<Scenario[]> {
+    return (await sendRequest<{ scenarios: Scenario[] }>('scenarios')).scenarios;
+}
+
+export function sendScenarios(scenarios: Scenario[]): Promise<unknown> {
+    return sendRequest('scenarios', { method: 'PUT', body: JSON.stringify({ scenarios }) });
+}
+
+export function requestSimulation(scenario: Scenario): Promise<ScenarioResult> {
+    return sendRequest('simulations', { method: 'POST', body: JSON.stringify(scenario) });
 }

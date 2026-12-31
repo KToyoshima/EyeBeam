@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { arrangeCards, placeNewCards } from './arrangeCards';
 import { buildMap } from './buildMap';
+import { createId } from './createId';
 import { groupColorNames } from './mapTypes';
 import type { GroupColorName, MapLayout, MapPosition, RelationshipLine, SavedHighlight, TableCard, TableGroup } from './mapTypes';
 import type { ScanProblem } from './scanTypes';
@@ -10,10 +11,6 @@ const waitBeforeSavingInMilliseconds = 400;
 
 function describeError(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
-}
-
-function createId(kind: string): string {
-    return `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 /** Holds everything the page shows, and saves the layout when it changes. */

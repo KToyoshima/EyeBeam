@@ -20,6 +20,8 @@ services:
 
   demo-shop:
     build: docker
+    # Read from the folder, so that a change to this script needs no new build.
+    command: ["sh", "/eyebeam/docker/start-demo-shop.sh"]
     depends_on:
       mysql:
         condition: service_healthy

@@ -49,6 +49,10 @@ jobs:
 
       - run: vendor/bin/pint --test
 
+      - run: php docker/allow-simulation-databases.php
+        env:
+          DB_HOST: 127.0.0.1
+
       - run: composer test
         env:
           EYEBEAM_TEST_CONNECTION: ${{ matrix.database }}

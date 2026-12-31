@@ -4,13 +4,17 @@ import { computed, nextTick, onMounted, useTemplateRef } from 'vue';
 import type { TableCard } from '../mapTypes';
 import { projectName } from '../serverRequests';
 import { useProjectMap } from '../useProjectMap';
+import { useSimulation } from '../useSimulation';
 import CardDetails from './CardDetails.vue';
 import HighlightBar from './HighlightBar.vue';
 import MapCanvas from './MapCanvas.vue';
+import SimulationPanel from './SimulationPanel.vue';
 import TableList from './TableList.vue';
 
 const projectMap = useProjectMap();
 const { cards, highlightedCardIds, isScanning, layout, layoutError, openedCard, openedCardId, saveStatus, scanError } = projectMap;
+const simulation = useSimulation(projectMap);
+const { isOpen: isSimulationOpen, playbackFrame } = simulation;
 const mapCanvas = useTemplateRef('mapCanvas');
 
 const statusText = computed(() => {
@@ -32,6 +36,20 @@ async function arrangeEverything(): Promise<void> {
     mapCanvas.value?.showEverything();
 }
 
+async function toggleSimulation(): Promise<void> {
+    openedCardId.value = null;
+
+    if (isSimulationOpen.value) {
+        simulation.close();
+    } else {
+        await simulation.open();
+    }
+
+    // The panel takes a part of the map's space.
+    await nextTick();
+    mapCanvas.value?.showEverything();
+}
+
 onMounted(async () => {
     await projectMap.start();
     await nextTick();
@@ -47,6 +65,7 @@ onMounted(async () => {
             <label><input v-model="layout.showsOnlyKeyColumns" type="checkbox"> Key columns only</label>
             <button type="button" :disabled="isScanning" @click="arrangeEverything">Arrange</button>
             <button type="button" :disabled="isScanning" @click="projectMap.scan()">Scan again</button>
+            <button type="button" class="simulate-button" :aria-pressed="isSimulationOpen" :disabled="isScanning" @click="toggleSimulation">Simulate</button>
         </header>
 
         <p v-if="scanError" class="error-message" role="alert">{{ scanError }}</p>
@@ -56,14 +75,15 @@ onMounted(async () => {
             <TableList :project-map="projectMap" @show="showCard" />
             <main>
                 <VueFlowProvider>
-                    <MapCanvas ref="mapCanvas" :project-map="projectMap" />
+                    <MapCanvas ref="mapCanvas" :project-map="projectMap" :playback-frame="playbackFrame" @leave-playback="simulation.showStep(null)" />
                 </VueFlowProvider>
                 <p v-if="!isScanning && !scanError && cards.length === 0" class="empty-map">
                     No tables or models were found. Run your migrations, then choose Scan again.
                 </p>
-                <HighlightBar v-if="highlightedCardIds.size > 0" :project-map="projectMap" />
+                <HighlightBar v-if="highlightedCardIds.size > 0 && !playbackFrame" :project-map="projectMap" />
             </main>
-            <CardDetails v-if="openedCard" :card="openedCard" :project-map="projectMap" @close="openedCardId = null" />
+            <SimulationPanel v-if="isSimulationOpen" :simulation="simulation" />
+            <CardDetails v-else-if="openedCard" :card="openedCard" :project-map="projectMap" @close="openedCardId = null" />
         </div>
     </div>
 </template>

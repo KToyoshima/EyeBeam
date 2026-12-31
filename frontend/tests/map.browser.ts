@@ -50,18 +50,18 @@ function waitForSave(page: Page): Promise<unknown> {
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/eyebeam');
-    const statusCode = await page.evaluate(async (layout) => {
+    const statusCodes = await page.evaluate(async (layout) => {
         const forgeryToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
-        const response = await fetch('/eyebeam/layout', {
+        const save = async (fileName: string, content: unknown): Promise<number> => (await fetch(`/eyebeam/${fileName}`, {
             method: 'PUT',
             headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': forgeryToken },
-            body: JSON.stringify(layout),
-        });
+            body: JSON.stringify(content),
+        })).status;
 
-        return response.status;
+        return [await save('layout', layout), await save('scenarios', { scenarios: [] })];
     }, emptyLayout);
 
-    expect(statusCode).toBe(200);
+    expect(statusCodes).toEqual([200, 200]);
     await openMap(page);
 });
 
@@ -206,4 +206,49 @@ test('the map can be moved and zoomed', async ({ page }) => {
 
     await page.mouse.wheel(0, -200);
     await expect.poll(readView).not.toBe(viewAfterMove);
+});
+
+test('the suggested scenario finds the reviews that are left behind', async ({ page }) => {
+    await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+    const simulationPanel = page.getByRole('complementary', { name: 'Simulation' });
+
+    await simulationPanel.getByRole('button', { name: 'Run scenario' }).click();
+    await expect(simulationPanel.getByRole('status')).toHaveText('Step 4 failed.', { timeout: 40_000 });
+    await expect(simulationPanel).toContainText('3 rows in reviews point at customers that no longer exist');
+
+    await simulationPanel.getByRole('button', { name: 'Show step 1 on the map' }).click();
+    await expect(findCard(page, 'customers').locator('.card-effects')).toHaveText('+1');
+    await expect(findCard(page, 'orders').locator('.card-effects')).toHaveText('+3');
+    await expect(page.locator('.travelling-record').first()).toBeAttached();
+
+    await simulationPanel.getByRole('button', { name: 'Show step 4 on the map' }).click();
+    await expect(findCard(page, 'orders').locator('.card-effects')).toHaveText('−3');
+    await expect(findCard(page, 'reviews').locator('.card-effects')).toHaveText('3 left behind');
+    await expect(page.locator('.relationship-line.is-broken')).toHaveCount(1);
+});
+
+test('a scenario can be built, is saved, and passes', async ({ page }) => {
+    const simulationPanel = page.getByRole('complementary', { name: 'Simulation' });
+
+    await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+    await simulationPanel.getByRole('button', { name: 'New scenario' }).click();
+    await simulationPanel.getByRole('textbox', { name: 'Scenario name' }).fill('Two products');
+    await simulationPanel.getByRole('button', { name: 'Edit step 1' }).click();
+    await simulationPanel.getByRole('combobox', { name: 'Model', exact: true }).selectOption('Product');
+    await simulationPanel.getByRole('spinbutton', { name: 'Number of records' }).fill('2');
+    await simulationPanel.getByRole('combobox', { name: 'Add related records' }).selectOption('photos');
+    await simulationPanel.getByRole('combobox', { name: 'Add an expectation' }).selectOption('row-count');
+    await simulationPanel.getByRole('combobox', { name: 'Table' }).selectOption('photos');
+    const saved = waitForSave(page);
+    await simulationPanel.getByRole('spinbutton', { name: 'Expected number of rows' }).fill('2');
+    await simulationPanel.getByRole('button', { name: 'Finish step 1' }).click();
+    await saved;
+
+    await openMap(page);
+    await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+    await simulationPanel.getByRole('combobox', { name: 'Scenario' }).selectOption('Two products');
+    await expect(simulationPanel).toContainText('Create 2 Product, each with 1 photos');
+    await simulationPanel.getByRole('button', { name: 'Run scenario' }).click();
+    await expect(simulationPanel.getByRole('status')).toHaveText('Every step passed.', { timeout: 40_000 });
+    await expect(simulationPanel).toContainText('photos has 2 rows.');
 });
