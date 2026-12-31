@@ -2,17 +2,17 @@
 
 namespace EyeBeam\Simulation;
 
-use EyeBeam\Simulation\Results\ScenarioResult;
 use Illuminate\Filesystem\Filesystem;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
 
 /**
- * Runs a scenario in a separate PHP process, so that nothing of it can stay
- * behind in the web server, and so that it can be stopped when it takes too long.
+ * Runs an EyeBeam command in a separate PHP process, so that nothing of a
+ * simulation can stay behind in the web server, and so that it can be stopped
+ * when it takes too long.
  */
-class ScenarioProcess
+class SimulationProcess
 {
     public function __construct(
         private readonly Filesystem $filesystem,
@@ -21,24 +21,26 @@ class ScenarioProcess
     ) {}
 
     /**
-     * @param  array<string, mixed>  $scenario
-     * @return ScenarioResult|array<string, mixed>
+     * @param  array<string, mixed>  $input  What the command finds in input.json in its working folder.
+     * @return array<string, mixed> What the command left in result.json.
+     *
+     * @throws SimulationProblem
      */
-    public function run(array $scenario): ScenarioResult|array
+    public function run(string $commandName, array $input): array
     {
         $phpProgram = (new PhpExecutableFinder)->find(false);
 
         if ($phpProgram === false) {
-            return new ScenarioResult('could-not-run', 'EyeBeam could not find the PHP program to run the simulation with.');
+            throw new SimulationProblem('EyeBeam could not find the PHP program to run the simulation with.');
         }
 
         $workingFolder = WorkingFolder::create($this->filesystem);
 
         try {
-            $this->filesystem->put($workingFolder.'/scenario.json', json_encode($scenario, JSON_THROW_ON_ERROR));
+            $this->filesystem->put($workingFolder.'/input.json', json_encode($input, JSON_THROW_ON_ERROR));
 
             $process = new Process(
-                [$phpProgram, 'artisan', 'eyebeam:simulate', "--working-folder={$workingFolder}", '--no-interaction', '--no-ansi'],
+                [$phpProgram, 'artisan', $commandName, "--working-folder={$workingFolder}", '--no-interaction', '--no-ansi'],
                 $this->projectFolder,
                 timeout: $this->timeLimitInSeconds,
             );
@@ -50,9 +52,9 @@ class ScenarioProcess
 
             $output = trim($process->getErrorOutput()."\n".$process->getOutput());
 
-            return new ScenarioResult('could-not-run', 'The simulation stopped unexpectedly. '.mb_substr($output, -1500));
+            throw new SimulationProblem('The simulation stopped unexpectedly. '.mb_substr($output, -1500));
         } catch (ProcessTimedOutException) {
-            return new ScenarioResult('could-not-run', "The simulation was stopped after {$this->timeLimitInSeconds} seconds. You can raise simulation.time_limit_in_seconds in config/eyebeam.php.");
+            throw new SimulationProblem("The simulation was stopped after {$this->timeLimitInSeconds} seconds. You can raise simulation.time_limit_in_seconds in config/eyebeam.php.");
         } finally {
             $this->filesystem->deleteDirectory($workingFolder);
         }

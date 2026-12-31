@@ -3,9 +3,11 @@
 namespace EyeBeam\Http;
 
 use EyeBeam\SavedFiles\UnreadableSavedFile;
+use EyeBeam\Simulation\Results\ScenarioResult;
 use EyeBeam\Simulation\ScenarioFile;
-use EyeBeam\Simulation\ScenarioProcess;
 use EyeBeam\Simulation\ScenarioRules;
+use EyeBeam\Simulation\SimulationProblem;
+use EyeBeam\Simulation\SimulationProcess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -32,8 +34,14 @@ class SimulationController
         return response()->json(['message' => 'The scenarios are saved.']);
     }
 
-    public function runScenario(Request $request, ScenarioProcess $scenarioProcess): JsonResponse
+    public function runScenario(Request $request, SimulationProcess $simulationProcess): JsonResponse
     {
-        return response()->json($scenarioProcess->run($request->validate(ScenarioRules::forScenarioAt(''))));
+        $scenario = $request->validate(ScenarioRules::forScenarioAt(''));
+
+        try {
+            return response()->json($simulationProcess->run('eyebeam:simulate', $scenario));
+        } catch (SimulationProblem $problem) {
+            return response()->json(new ScenarioResult('could-not-run', $problem->getMessage()));
+        }
     }
 }

@@ -6,7 +6,8 @@
     "keywords": ["laravel", "eloquent", "database", "relationships", "diagram"],
     "require": {
         "php": "^8.3",
-        "laravel/framework": "^13.0"
+        "laravel/framework": "^13.0",
+        "nikic/php-parser": "^5.4"
     },
     "require-dev": {
         "laravel/pint": "^1.0",

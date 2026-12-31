@@ -10,6 +10,7 @@ use EyeBeam\Simulation\Results\ScenarioResult;
 use EyeBeam\Simulation\ScenarioFile;
 use EyeBeam\Simulation\ScenarioRules;
 use EyeBeam\Simulation\ScenarioRunner;
+use EyeBeam\Simulation\SimulationLock;
 use EyeBeam\Simulation\WorkingFolder;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
@@ -23,12 +24,9 @@ class SimulateScenarioCommand extends Command
 
     protected $description = 'Run a scenario with sample data in a separate simulation database';
 
-    public function handle(ScenarioFile $scenarioFile, DraftFile $draftFile, ScenarioRunner $scenarioRunner, Filesystem $filesystem): int
+    public function handle(ScenarioFile $scenarioFile, DraftFile $draftFile, ScenarioRunner $scenarioRunner, SimulationLock $simulationLock, Filesystem $filesystem): int
     {
-        // The simulation database is shared, so only one scenario can use it.
-        $lockFile = fopen(sys_get_temp_dir().'/eyebeam-simulation-'.md5(base_path()).'.lock', 'c');
-
-        if ($lockFile === false || ! flock($lockFile, LOCK_EX | LOCK_NB)) {
+        if (! $simulationLock->tryToTake(base_path())) {
             return $this->showResult(
                 new ScenarioResult('could-not-run', 'Another simulation of this project is still running. Try again when it is done.'),
                 [],
@@ -41,7 +39,7 @@ class SimulateScenarioCommand extends Command
         try {
             $scenario = $pageFolder === null
                 ? $this->findSavedScenario($scenarioFile)
-                : json_decode($filesystem->get("{$pageFolder}/scenario.json"), true, flags: JSON_THROW_ON_ERROR);
+                : json_decode($filesystem->get("{$pageFolder}/input.json"), true, flags: JSON_THROW_ON_ERROR);
             $drafts = $draftFile->read();
         } catch (UnreadableSavedFile $error) {
             $this->components->error($error->getMessage());
