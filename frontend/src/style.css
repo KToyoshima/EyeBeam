@@ -649,7 +649,7 @@ input[type='checkbox'] {
     display: flex;
 }
 
-.draft-list button {
+.draft-list li button {
     flex: 1;
     min-width: 0;
     padding: 4px 6px;
@@ -717,6 +717,105 @@ input[type='checkbox'] {
     font-size: 13px;
 }
 
+/* Changes to the code and the database */
+
+.page .changes-panel {
+    width: min(680px, 55vw);
+}
+
+.changes-panel > button {
+    align-self: flex-start;
+}
+
+.changes-panel .inline-label {
+    font-size: 13px;
+}
+
+.success-message,
+.changes-panel [role='alert'] {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.success-message {
+    color: var(--group-green);
+    font-weight: 600;
+}
+
+.update-message {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-raised);
+}
+
+.draft-list .main-button {
+    margin-top: 8px;
+}
+
+.file-comparison summary {
+    cursor: pointer;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.file-comparison summary small {
+    margin-left: 8px;
+    color: var(--ink-quiet);
+    font-weight: 400;
+}
+
+.changes-panel pre {
+    margin: 6px 0 0;
+    padding: 8px 0;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-raised);
+    font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.changes-panel pre code {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    font: inherit;
+}
+
+.file-comparison pre span {
+    display: block;
+    padding: 0 10px;
+}
+
+.file-comparison pre .is-added {
+    background: color-mix(in srgb, var(--group-green) 18%, transparent);
+}
+
+.file-comparison pre .is-removed {
+    background: color-mix(in srgb, var(--group-red) 18%, transparent);
+}
+
+.file-comparison pre .is-skipped {
+    color: var(--ink-quiet);
+}
+
+.migration-preview h3 {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.migration-preview pre {
+    padding: 8px 10px;
+}
+
+.migration-preview pre code {
+    width: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* Simulation */
 
 .simulate-button,
@@ -728,7 +827,8 @@ input[type='checkbox'] {
 }
 
 .simulation-panel,
-.draft-panel {
+.draft-panel,
+.changes-panel {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -740,19 +840,22 @@ input[type='checkbox'] {
 }
 
 .simulation-panel > *,
-.draft-panel > * {
+.draft-panel > *,
+.changes-panel > * {
     flex-shrink: 0;
 }
 
 .simulation-panel > header,
-.draft-panel > header {
+.draft-panel > header,
+.changes-panel > header {
     display: flex;
     align-items: center;
     justify-content: space-between;
 }
 
 .simulation-panel h2,
-.draft-panel h2 {
+.draft-panel h2,
+.changes-panel h2 {
     font-size: 16px;
 }
 
@@ -762,7 +865,8 @@ input[type='checkbox'] {
 }
 
 .simulation-panel p,
-.draft-panel p {
+.draft-panel p,
+.changes-panel p {
     font-size: 13px;
     overflow-wrap: anywhere;
     white-space: pre-line;
@@ -995,6 +1099,7 @@ input[type='checkbox'] {
 @media (max-width: 1000px) {
     .card-details,
     .draft-panel,
+    .changes-panel,
     .simulation-panel {
         position: absolute;
         right: 0;

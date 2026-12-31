@@ -4,13 +4,15 @@ import { shortClassName } from '../buildMap';
 import type { TableCard } from '../mapTypes';
 import type { ScanProblem } from '../scanTypes';
 import { searchCards } from '../searchCards';
+import type { CodeChanges } from '../useCodeChanges';
 import type { Drafts } from '../useDrafts';
 import type { ProjectMap } from '../useProjectMap';
 
-const { drafts, projectMap } = defineProps<{ drafts: Drafts; projectMap: ProjectMap }>();
+const { codeChanges, drafts, projectMap } = defineProps<{ codeChanges: CodeChanges; drafts: Drafts; projectMap: ProjectMap }>();
 const emit = defineEmits<{ show: [card: TableCard] }>();
 const { cards, highlightedCardIds, layout, problems } = projectMap;
 
+const { canWriteDrafts } = codeChanges;
 const { allDrafts, loadError: draftError, problems: draftProblems } = drafts;
 
 const searchText = ref('');
@@ -63,6 +65,7 @@ function findCardOfProblem(problem: ScanProblem): TableCard | undefined {
                         </button>
                     </li>
                 </ul>
+                <button v-if="allDrafts.length > 0" type="button" class="main-button" :disabled="!canWriteDrafts" @click="codeChanges.openCode()">Write to code</button>
             </section>
 
             <section v-if="layout.highlights.length > 0">

@@ -3,10 +3,12 @@ import { VueFlowProvider } from '@xyflow/vue';
 import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import type { TableCard } from '../mapTypes';
 import { projectName } from '../serverRequests';
+import { useCodeChanges } from '../useCodeChanges';
 import { useDrafts } from '../useDrafts';
 import { useProjectMap } from '../useProjectMap';
 import { useSimulation } from '../useSimulation';
 import CardDetails from './CardDetails.vue';
+import ChangesPanel from './ChangesPanel.vue';
 import DraftPanel from './DraftPanel.vue';
 import HighlightBar from './HighlightBar.vue';
 import MapCanvas from './MapCanvas.vue';
@@ -15,7 +17,9 @@ import TableList from './TableList.vue';
 
 const projectMap = useProjectMap();
 const { cards, highlightedCardIds, isScanning, layout, layoutError, openedCard, openedCardId, saveStatus, scanError } = projectMap;
-const drafts = useDrafts(projectMap);
+const drafts = useDrafts(projectMap, () => codeChanges.writeWhenWanted());
+const codeChanges = useCodeChanges(projectMap, drafts);
+const { openedStep, pendingMigrationNames } = codeChanges;
 const { editedDraft } = drafts;
 const simulation = useSimulation(projectMap);
 const { isOpen: isSimulationOpen, playbackFrame } = simulation;
@@ -28,6 +32,10 @@ const statusText = computed(() => {
 
     return { saved: '', saving: 'Saving...', failed: 'Not saved' }[saveStatus.value];
 });
+
+async function scanAgain(): Promise<void> {
+    await Promise.all([projectMap.scan(), codeChanges.findPendingMigrations()]);
+}
 
 function showCard(card: TableCard): void {
     openedCardId.value = card.id;
@@ -43,6 +51,7 @@ async function arrangeEverything(): Promise<void> {
 async function toggleSimulation(): Promise<void> {
     openedCardId.value = null;
     drafts.stopEditing();
+    codeChanges.close();
 
     if (isSimulationOpen.value) {
         simulation.close();
@@ -78,6 +87,7 @@ function startRelationship(card: TableCard, relatedCard: TableCard): void {
 onMounted(async () => {
     await drafts.load();
     await projectMap.start();
+    await codeChanges.findPendingMigrations();
     await nextTick();
     mapCanvas.value?.showEverything();
 });
@@ -91,15 +101,20 @@ onMounted(async () => {
             <label><input v-model="layout.showsOnlyKeyColumns" type="checkbox"> Key columns only</label>
             <button type="button" :disabled="isScanning" @click="drafts.startModel()">Add model</button>
             <button type="button" :disabled="isScanning" @click="arrangeEverything">Arrange</button>
-            <button type="button" :disabled="isScanning" @click="projectMap.scan()">Scan again</button>
+            <button type="button" :disabled="isScanning" @click="scanAgain">Scan again</button>
             <button type="button" class="simulate-button" :aria-pressed="isSimulationOpen" :disabled="isScanning" @click="toggleSimulation">Simulate</button>
         </header>
 
         <p v-if="scanError" class="error-message" role="alert">{{ scanError }}</p>
         <p v-if="layoutError" class="error-message" role="alert">{{ layoutError }}</p>
 
+        <p v-if="pendingMigrationNames.length > 0 && openedStep !== 'database'" class="update-message" role="status">
+            {{ pendingMigrationNames.length === 1 ? '1 migration has' : `${pendingMigrationNames.length} migrations have` }} not run yet, so your database is behind your code.
+            <button type="button" @click="codeChanges.openDatabase()">Update database</button>
+        </p>
+
         <div class="page-content">
-            <TableList :project-map="projectMap" :drafts="drafts" @show="showCard" />
+            <TableList :project-map="projectMap" :drafts="drafts" :code-changes="codeChanges" @show="showCard" />
             <main>
                 <VueFlowProvider>
                     <MapCanvas ref="mapCanvas" :project-map="projectMap" :playback-frame="playbackFrame" @leave-playback="simulation.showStep(null)" @connect-cards="startRelationship" />
@@ -110,6 +125,7 @@ onMounted(async () => {
                 <HighlightBar v-if="highlightedCardIds.size > 0 && !playbackFrame" :project-map="projectMap" />
             </main>
             <DraftPanel v-if="editedDraft" :drafts="drafts" />
+            <ChangesPanel v-else-if="openedStep" :code-changes="codeChanges" />
             <SimulationPanel v-else-if="isSimulationOpen" :simulation="simulation" :number-of-drafts="drafts.allDrafts.value.length" />
             <CardDetails v-else-if="openedCard" :card="openedCard" :project-map="projectMap" :drafts="drafts" @close="openedCardId = null" />
         </div>
