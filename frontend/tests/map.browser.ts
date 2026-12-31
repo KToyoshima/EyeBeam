@@ -439,6 +439,9 @@ test('the work of an AI tool shows up, and its request waits for the person', as
     await page.getByRole('button', { name: 'Supplier model AI' }).click();
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page.getByRole('complementary', { name: 'Changes' }).getByRole('button', { name: 'Write to code' })).toBeVisible();
+
+    // The page keeps asking, and an answer must not arrive after the test.
+    await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('a draft and a scenario that were saved elsewhere are not overwritten', async ({ page }) => {
