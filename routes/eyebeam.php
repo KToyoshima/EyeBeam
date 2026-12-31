@@ -1,5 +1,6 @@
 <?php
 
+use EyeBeam\Http\AiActivityController;
 use EyeBeam\Http\CodeChangeController;
 use EyeBeam\Http\DatabaseUpdateController;
 use EyeBeam\Http\DraftController;
@@ -26,5 +27,7 @@ Route::middleware('web')
         Route::get('/scenarios', [SimulationController::class, 'readScenarios'])->name('scenarios.read');
         Route::put('/scenarios', [SimulationController::class, 'saveScenarios'])->name('scenarios.save');
         Route::post('/simulations', [SimulationController::class, 'runScenario'])->name('simulations.run');
+        Route::get('/ai-activity', [AiActivityController::class, 'showActivity'])->name('ai-activity');
+        Route::post('/approval-request/decline', [AiActivityController::class, 'declineRequest'])->name('approval-request.decline');
         Route::get('/files/{fileName}', PageFileController::class)->name('file');
     });

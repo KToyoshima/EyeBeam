@@ -4,8 +4,9 @@ EyeBeam shows the models and tables of a Laravel project, and how they are
 connected.
 
 It is at an early stage. Today it draws a map of a project, points out where the
-code and the database do not match, and runs sample data through the models.
-Editing models and relationships comes next.
+code and the database do not match, runs sample data through the models, and
+writes new models, fields and relationships to your code. AI tools can connect
+to it too.
 
 ## Requirements
 
@@ -133,6 +134,57 @@ git restore demo-shop && git clean -fd demo-shop/app demo-shop/database
 To skip the first preview, select **Write changes immediately**. EyeBeam then
 writes your drafts each time you save one. Your browser remembers this choice,
 and the database still waits for you.
+
+## Connect an AI tool
+
+EyeBeam has an MCP server, so AI tools that support MCP can read your map, draft
+changes and test them. Your AI tool starts the server itself. Add this to its MCP
+settings, and let it run in the folder of your project:
+
+```json
+{
+    "mcpServers": {
+        "eyebeam": {
+            "command": "php",
+            "args": ["artisan", "mcp:start", "eyebeam"]
+        }
+    }
+}
+```
+
+If your project runs in Docker, start the server there. For the demo shop:
+
+```json
+{
+    "mcpServers": {
+        "eyebeam": {
+            "command": "docker",
+            "args": ["compose", "exec", "-T", "demo-shop", "php", "artisan", "mcp:start", "eyebeam"]
+        }
+    }
+}
+```
+
+Then ask for something like "Draft suppliers for our products, and test what
+happens when a supplier is deleted".
+
+| An AI tool can | What it changes |
+| --- | --- |
+| Read tables, fields, models and relationships, and find mismatches | Nothing |
+| Draft models, fields and relationships | Only the drafts |
+| Save and run scenarios | Only the scenarios and the simulation databases |
+| Ask to write the drafts to your code, or to update your database | Nothing, until you approve it on the page |
+
+- The map shows new drafts of an AI tool within a few seconds, marked **AI**.
+- A request appears at the top of the page. Choose **Look at the changes** to see
+  every line first, or **Decline**. The MCP server has no way to approve.
+- **Write changes immediately** does not count for drafts of an AI tool.
+- An AI tool cannot replace or discard what you drafted.
+- EyeBeam gives it the structure of your database and the sample records of
+  simulations, and never the rows in your own tables.
+
+This is about what an AI tool does through EyeBeam. One that can also edit files
+or run commands on your computer can still do that without EyeBeam.
 
 ## What a scan reports
 

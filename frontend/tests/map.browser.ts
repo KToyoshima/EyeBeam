@@ -52,20 +52,30 @@ function waitForSave(page: Page): Promise<unknown> {
     return page.waitForResponse((response) => response.request().method() === 'PUT' && response.ok());
 }
 
+const emptyDrafts = { models: [], tableChanges: [], relationships: [] };
+
+function saveFiles(page: Page, contentByFileName: Record<string, unknown>): Promise<number[]> {
+    return page.evaluate(async (contents) => {
+        const forgeryToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+        const statusCodes: number[] = [];
+
+        for (const [fileName, content] of Object.entries(contents)) {
+            const response = await fetch(`/eyebeam/${fileName}`, {
+                method: 'PUT',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': forgeryToken },
+                body: JSON.stringify(content),
+            });
+            statusCodes.push(response.status);
+        }
+
+        return statusCodes;
+    }, contentByFileName);
+}
+
 test.beforeEach(async ({ page }) => {
     await page.goto('/eyebeam');
-    const statusCodes = await page.evaluate(async (layout) => {
-        const forgeryToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
-        const save = async (fileName: string, content: unknown): Promise<number> => (await fetch(`/eyebeam/${fileName}`, {
-            method: 'PUT',
-            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': forgeryToken },
-            body: JSON.stringify(content),
-        })).status;
 
-        return [await save('layout', layout), await save('scenarios', { scenarios: [] }), await save('drafts', { models: [], tableChanges: [], relationships: [] })];
-    }, emptyLayout);
-
-    expect(statusCodes).toEqual([200, 200, 200]);
+    expect(await saveFiles(page, { layout: emptyLayout, scenarios: { scenarios: [] }, drafts: emptyDrafts })).toEqual([200, 200, 200]);
     await openMap(page);
 });
 
@@ -329,6 +339,7 @@ test('the code and the database change only after each is approved', async ({ pa
     // The preview is real. The approvals stop here, so that this test does not change the demo shop.
     await page.route(/\/eyebeam\/code-changes$/, async (route) => {
         approvals.push('code');
+        await saveFiles(page, { drafts: emptyDrafts });
         await route.fulfill({ json: { message: 'Written.' } });
     });
     await page.route(/\/eyebeam\/database-update/, async (route) => {
@@ -377,7 +388,10 @@ test('the code and the database change only after each is approved', async ({ pa
 });
 
 test('saving a draft writes it immediately when the person chose that', async ({ page }) => {
-    await page.route(/\/eyebeam\/code-changes$/, (route) => route.fulfill({ json: { message: 'Written.' } }));
+    await page.route(/\/eyebeam\/code-changes$/, async (route) => {
+        await saveFiles(page, { drafts: emptyDrafts });
+        await route.fulfill({ json: { message: 'Written.' } });
+    });
     await page.evaluate(() => localStorage.setItem('eyebeam-writes-immediately', 'yes'));
     await openMap(page);
 
@@ -387,4 +401,70 @@ test('saving a draft writes it immediately when the person chose that', async ({
 
     await expect(page.getByRole('complementary', { name: 'Changes' })).toContainText('3 files written to your project.');
     await expect(page.locator('.draft-list')).toHaveCount(0);
+});
+
+test('the work of an AI tool shows up, and its request waits for the person', async ({ page }) => {
+    const request = page.getByRole('region', { name: 'Request of an AI tool' });
+    let approvalRequest: { id: string; kind: string; reason: string } | null = null;
+
+    await page.route(/\/eyebeam\/ai-activity$/, async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), approvalRequest } });
+    });
+    await page.route(/\/eyebeam\/approval-request\/decline$/, async (route) => {
+        expect(route.request().postDataJSON()).toEqual({ id: 'request-1' });
+        approvalRequest = null;
+        await route.fulfill({ json: { message: 'Declined.' } });
+    });
+
+    // An AI tool may not use the choice of the person to skip the preview.
+    await page.evaluate(() => localStorage.setItem('eyebeam-writes-immediately', 'yes'));
+    await openMap(page);
+    await saveFiles(page, {
+        drafts: { ...emptyDrafts, models: [{ id: 'ai-1', modelClass: 'App\\Models\\Supplier', connectionName: 'sqlite', tableName: 'suppliers', fields: [] }] },
+    });
+    approvalRequest = { id: 'request-1', kind: 'write-to-code', reason: 'Each product needs a supplier.' };
+
+    await expect(request).toContainText('write the drafts to your code. Each product needs a supplier.', { timeout: 10_000 });
+    await expect(page.locator('.draft-list')).toContainText('Supplier model AI');
+    // The map does not move by itself, so the new card can be outside the screen.
+    await page.getByRole('button', { name: 'suppliers Supplier', exact: true }).click();
+    await expect(findCard(page, 'suppliers')).toHaveClass(/is-draft/);
+
+    await request.getByRole('button', { name: 'Look at the changes' }).click();
+    await expect(page.getByRole('complementary', { name: 'Changes' })).toContainText('class Supplier extends Model');
+    await request.getByRole('button', { name: 'Decline' }).click();
+    await expect(request).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Supplier model AI' }).click();
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByRole('complementary', { name: 'Changes' }).getByRole('button', { name: 'Write to code' })).toBeVisible();
+});
+
+test('a draft and a scenario that were saved elsewhere are not overwritten', async ({ page }) => {
+    // The page does not hear about the changes, so it only finds out when it saves.
+    await page.route(/\/eyebeam\/ai-activity$/, (route) => route.abort());
+    await openMap(page);
+    await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+    const scenarioIsSaved = waitForSave(page);
+    await page.getByRole('button', { name: 'New scenario' }).click();
+    await scenarioIsSaved;
+
+    const { scenarios } = await page.evaluate(async () => (await fetch('/eyebeam/scenarios')).json());
+    await saveFiles(page, {
+        scenarios: { scenarios: [...scenarios, { id: 'ai-2', name: 'Saved by an AI tool', steps: [] }] },
+        drafts: { ...emptyDrafts, models: [{ id: 'ai-1', modelClass: 'App\\Models\\Supplier', connectionName: 'sqlite', tableName: 'suppliers', fields: [] }] },
+    });
+
+    await page.getByRole('button', { name: 'New scenario' }).click();
+    await expect.poll(async () => page.evaluate(async () => (await (await fetch('/eyebeam/scenarios')).json()).scenarios.length)).toBe(scenarios.length + 2);
+    await expect(page.locator('option', { hasText: 'Saved by an AI tool' })).toHaveCount(1);
+
+    const draftPanel = page.getByRole('complementary', { name: 'Draft' });
+    await page.getByRole('button', { name: 'Add model' }).click();
+    await draftPanel.getByRole('textbox', { name: 'Model name' }).fill('Warehouse');
+    await draftPanel.getByRole('button', { name: 'Save draft' }).click();
+    await expect(draftPanel.getByRole('alert')).toContainText('changed somewhere else');
+    await draftPanel.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.locator('.draft-list li')).toHaveCount(2);
 });

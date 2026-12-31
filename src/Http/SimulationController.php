@@ -16,7 +16,9 @@ class SimulationController
     public function readScenarios(ScenarioFile $scenarioFile): JsonResponse
     {
         try {
-            return response()->json(['scenarios' => $scenarioFile->read()]);
+            $fingerprint = $scenarioFile->fingerprint();
+
+            return response()->json(['scenarios' => $scenarioFile->read(), 'fingerprint' => $fingerprint]);
         } catch (UnreadableSavedFile $error) {
             return response()->json(['message' => $error->getMessage()], 409);
         }
@@ -24,6 +26,11 @@ class SimulationController
 
     public function saveScenarios(Request $request, ScenarioFile $scenarioFile): JsonResponse
     {
+        // An AI tool can save scenarios too, and the page must not overwrite those.
+        if ($request->has('basedOn') && $request->input('basedOn') !== $scenarioFile->fingerprint()) {
+            return response()->json(['message' => 'Your scenarios were changed somewhere else in the meantime.'], 409);
+        }
+
         $validatedContent = $request->validate([
             'scenarios' => ['present', 'list', 'max:200'],
             ...ScenarioRules::forScenarioAt('scenarios.*.'),
@@ -31,7 +38,7 @@ class SimulationController
 
         $scenarioFile->save($validatedContent['scenarios']);
 
-        return response()->json(['message' => 'The scenarios are saved.']);
+        return response()->json(['fingerprint' => $scenarioFile->fingerprint()]);
     }
 
     public function runScenario(Request $request, SimulationProcess $simulationProcess): JsonResponse

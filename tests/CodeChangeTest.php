@@ -2,6 +2,7 @@
 
 namespace EyeBeam\Tests;
 
+use EyeBeam\Approvals\ApprovalRequests;
 use EyeBeam\CodeChanges\CodeChangeProblem;
 use EyeBeam\CodeChanges\CodeWriter;
 use EyeBeam\CodeChanges\FileChange;
@@ -65,11 +66,16 @@ class CodeChangeTest extends SimulationTestCase
     {
         $this->saveDrafts($this->supplierDrafts());
 
+        $approvalRequests = $this->app->make(ApprovalRequests::class);
+        $approvalRequests->ask(ApprovalRequests::WRITE_TO_CODE, 'An AI tool wants a supplier.');
+
         $preview = $this->postJson('/eyebeam/code-changes/preview')->assertOk()->json();
+        $this->assertSame('waiting', $approvalRequests->findLast()['status']);
         $this->assertSame([], $preview['notes']);
         $this->assertFileDoesNotExist($this->projectFolder.'/app/Models/Supplier.php');
 
         $this->postJson('/eyebeam/code-changes', ['plannedAt' => $preview['plannedAt'], 'fingerprint' => $preview['fingerprint']])->assertOk();
+        $this->assertSame('approved', $approvalRequests->findLast()['status']);
 
         foreach ($preview['files'] as $file) {
             $this->assertSame($file['contentAfter'], File::get("{$this->projectFolder}/{$file['path']}"));

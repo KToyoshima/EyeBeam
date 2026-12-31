@@ -40,6 +40,14 @@ class SavedJsonFile
     }
 
     /**
+     * Is different as soon as the file changes.
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', $this->filesystem->exists($this->filePath) ? $this->filesystem->get($this->filePath) : '');
+    }
+
+    /**
      * @param  array<string, mixed>  $content
      */
     public function save(array $content): void

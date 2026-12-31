@@ -3,7 +3,7 @@ import { describeRelationshipType, shortClassName } from './buildMap';
 import { createId } from './createId';
 import type { DraftProblem, DraftedField, DraftedRelationship, DraftedRelationshipType, EditedDraft, ProjectDrafts } from './draftTypes';
 import type { TableCard } from './mapTypes';
-import { requestSavedDrafts, sendDrafts } from './serverRequests';
+import { ChangedSomewhereElse, requestSavedDrafts, sendDrafts } from './serverRequests';
 import { suggestRelationshipNames } from './suggestNames';
 import type { ProjectMap } from './useProjectMap';
 
@@ -29,6 +29,8 @@ export function useDrafts(projectMap: ProjectMap, whenDraftIsSaved: () => Promis
     const loadError = ref<string | null>(null);
     const saveError = ref<string | null>(null);
 
+    let knownFingerprint = '';
+
     const models = computed(() => cards.value.flatMap((card) => card.models)
         .sort((firstModel, secondModel) => shortClassName(firstModel.modelClass).localeCompare(shortClassName(secondModel.modelClass))));
 
@@ -45,9 +47,26 @@ export function useDrafts(projectMap: ProjectMap, whenDraftIsSaved: () => Promis
         try {
             const savedDrafts = await requestSavedDrafts();
             problems.value = savedDrafts.problems;
+            knownFingerprint = savedDrafts.fingerprint;
+            loadError.value = null;
             projectMap.useDrafts(savedDrafts.drafts);
         } catch (error) {
             loadError.value = `Your drafts could not be read, so they cannot be changed. ${describeError(error)}`;
+        }
+    }
+
+    /** Runs when the page hears about the saved drafts. */
+    async function loadWhenChanged(savedFingerprint: string): Promise<void> {
+        if (isSaving.value || savedFingerprint === knownFingerprint) {
+            return;
+        }
+
+        const findSavedVersion = (): string => JSON.stringify(allDrafts.value.find(({ draft }) => draft.id === editedDraft.value?.draft.id)?.draft);
+        const previousVersion = findSavedVersion();
+        await load();
+
+        if (editedDraft.value !== null && findSavedVersion() !== previousVersion) {
+            saveError.value = 'This draft was changed somewhere else while you had it open. Close it to see the new version. Saving replaces that version with yours.';
         }
     }
 
@@ -145,12 +164,18 @@ export function useDrafts(projectMap: ProjectMap, whenDraftIsSaved: () => Promis
         saveError.value = null;
 
         try {
-            problems.value = (await sendDrafts(newDrafts)).problems;
+            const savedDrafts = await sendDrafts(newDrafts, knownFingerprint);
+            problems.value = savedDrafts.problems;
+            knownFingerprint = savedDrafts.fingerprint;
             projectMap.useDrafts(newDrafts);
 
             return true;
         } catch (error) {
             saveError.value = describeError(error);
+
+            if (error instanceof ChangedSomewhereElse) {
+                await load();
+            }
 
             return false;
         } finally {
@@ -242,6 +267,7 @@ export function useDrafts(projectMap: ProjectMap, whenDraftIsSaved: () => Promis
         isSaving,
         load,
         loadError,
+        loadWhenChanged,
         models,
         problems,
         problemsOfEditedDraft,

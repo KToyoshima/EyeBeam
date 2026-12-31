@@ -3,6 +3,8 @@ import { VueFlowProvider } from '@xyflow/vue';
 import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import type { TableCard } from '../mapTypes';
 import { projectName } from '../serverRequests';
+import { hasAiId } from '../madeByAiTool';
+import { useAiActivity } from '../useAiActivity';
 import { useCodeChanges } from '../useCodeChanges';
 import { useDrafts } from '../useDrafts';
 import { useProjectMap } from '../useProjectMap';
@@ -23,6 +25,8 @@ const { openedStep, pendingMigrationNames } = codeChanges;
 const { editedDraft } = drafts;
 const simulation = useSimulation(projectMap);
 const { isOpen: isSimulationOpen, playbackFrame } = simulation;
+const aiActivity = useAiActivity(drafts, simulation, codeChanges);
+const { approvalRequest, declineError } = aiActivity;
 const mapCanvas = useTemplateRef('mapCanvas');
 
 const statusText = computed(() => {
@@ -66,7 +70,8 @@ async function toggleSimulation(): Promise<void> {
 
 /** A new card can be placed outside the part of the map that is on the screen. */
 watch(() => projectMap.drafts.value.models, async (models, previousModels) => {
-    const newModel = models.find((model) => !previousModels.some((previousModel) => previousModel.id === model.id));
+    // The map stays where it is when an AI tool drafts something.
+    const newModel = models.find((model) => !hasAiId(model) && !previousModels.some((previousModel) => previousModel.id === model.id));
     const card = projectMap.cards.value.find((otherCard) => otherCard.title === newModel?.tableName && otherCard.connectionName === newModel.connectionName);
 
     if (card !== undefined) {
@@ -88,6 +93,7 @@ onMounted(async () => {
     await drafts.load();
     await projectMap.start();
     await codeChanges.findPendingMigrations();
+    await aiActivity.check();
     await nextTick();
     mapCanvas.value?.showEverything();
 });
@@ -107,6 +113,16 @@ onMounted(async () => {
 
         <p v-if="scanError" class="error-message" role="alert">{{ scanError }}</p>
         <p v-if="layoutError" class="error-message" role="alert">{{ layoutError }}</p>
+
+        <div v-if="approvalRequest" class="approval-request" role="region" aria-label="Request of an AI tool">
+            <p>
+                <strong>An AI tool asks to {{ approvalRequest.kind === 'write-to-code' ? 'write the drafts to your code' : 'update your database' }}.</strong>
+                {{ approvalRequest.reason }}
+            </p>
+            <button v-if="openedStep !== (approvalRequest.kind === 'write-to-code' ? 'code' : 'database')" type="button" class="main-button" @click="aiActivity.lookAtChanges()">Look at the changes</button>
+            <button type="button" @click="aiActivity.decline()">Decline</button>
+            <p v-if="declineError" class="is-not-met" role="alert">{{ declineError }}</p>
+        </div>
 
         <p v-if="pendingMigrationNames.length > 0 && openedStep !== 'database'" class="update-message" role="status">
             {{ pendingMigrationNames.length === 1 ? '1 migration has' : `${pendingMigrationNames.length} migrations have` }} not run yet, so your database is behind your code.

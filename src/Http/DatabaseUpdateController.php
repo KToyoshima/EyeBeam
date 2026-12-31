@@ -2,6 +2,7 @@
 
 namespace EyeBeam\Http;
 
+use EyeBeam\Approvals\ApprovalRequests;
 use EyeBeam\DatabaseUpdate\PendingMigrations;
 use EyeBeam\Simulation\SimulationProblem;
 use EyeBeam\Simulation\SimulationProcess;
@@ -44,7 +45,7 @@ class DatabaseUpdateController
         ]);
     }
 
-    public function updateDatabase(Request $request, Kernel $console): JsonResponse
+    public function updateDatabase(Request $request, Kernel $console, ApprovalRequests $approvalRequests): JsonResponse
     {
         $approvedPreview = $request->validate(['fingerprint' => ['required', 'string']]);
         $fingerprintNow = $this->pendingMigrations->fingerprint($this->pendingMigrations->find());
@@ -63,6 +64,10 @@ class DatabaseUpdateController
         } catch (Throwable $error) {
             $hasFailed = true;
             $explanation = $error->getMessage();
+        }
+
+        if (! $hasFailed) {
+            $approvalRequests->approve(ApprovalRequests::UPDATE_DATABASE);
         }
 
         return $hasFailed
