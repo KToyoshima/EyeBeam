@@ -3,8 +3,9 @@
 EyeBeam shows the models and tables of a Laravel project, and how they are
 connected.
 
-It is at an early stage. Today it can scan a project from the command line. A
-visual map, simulated data, and editing models and relationships come next.
+It is at an early stage. Today it draws a map of a project and points out where
+the code and the database do not match. Simulated data, and editing models and
+relationships, come next.
 
 ## Requirements
 
@@ -17,19 +18,39 @@ You need Docker. From this folder, run:
 
 ```bash
 docker compose up --build --detach --wait
+```
+
+This takes a few minutes the first time. It starts MySQL and a small Laravel
+shop in `demo-shop/` with sample customers, orders and products. Then open
+http://localhost:8000/eyebeam. If that port is taken, put `DEMO_SHOP_PORT=8080`
+in front of the command.
+
+The demo shop contains 4 mismatches on purpose, which the map points out.
+
+To get the same information in the terminal, run:
+
+```bash
 docker compose exec demo-shop php artisan eyebeam:scan
 ```
 
-The first command takes a few minutes the first time. It starts MySQL and a
-small Laravel shop in `demo-shop/` with sample customers, orders and products.
-The shop runs at http://localhost:8000. If that port is taken, put
-`DEMO_SHOP_PORT=8080` in front of the first command.
-
-The scan lists 9 models, 10 tables and 20 relationships. It also lists 4 things
-to look at, which the demo shop contains on purpose.
-
 To stop the demo shop, run `docker compose down`. Add `--volumes` to delete its
 data too.
+
+## Use the map
+
+- **Highlight tables** by clicking their cards or ticking them in the list. You
+  can highlight as many as you like. Save a highlight to return to it later.
+- **Group tables** by highlighting them and choosing Group. Drag a card onto a
+  group to add it. Collapse a group to show it as one card.
+- **Read the lines.** A solid line has a foreign key in the database. A dashed
+  line exists only in the code of the models. Dots move from the column that
+  stores a key to the column it points at. They are off if your computer is set
+  to reduce motion.
+- **Search** for a table, model or column. Press Enter to highlight every match.
+- **Choose Scan again** after you change your models or run a migration.
+
+Positions, groups and highlights are saved in `eyebeam/map-layout.json` in your
+project. Commit that file to share the layout with your team.
 
 ## What a scan reports
 
@@ -67,6 +88,26 @@ docker compose exec --workdir /eyebeam demo-shop composer install
 docker compose exec --workdir /eyebeam --env EYEBEAM_TEST_CONNECTION=mysql demo-shop composer test
 ```
 
+## Work on the page
+
+The page is built with Vue. Its source is in `frontend/`, and the built files
+are in `dist/`, so that projects that use EyeBeam do not need Node.
+
+```bash
+npm install
+npm test
+npm run build
+```
+
+Commit `dist/` together with your change. The browser tests use the running demo
+shop, and they clear its saved map layout:
+
+```bash
+npx playwright install chromium
+npm run test:browser
+```
+
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The built page contains other open source packages,
+listed in [dist/third-party-licences.md](dist/third-party-licences.md).

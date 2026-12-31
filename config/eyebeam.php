@@ -9,6 +9,17 @@ return [
     'allowed_environments' => ['local', 'testing'],
 
     /*
+     * The address of the EyeBeam page in this project.
+     */
+    'page_address' => 'eyebeam',
+
+    /*
+     * The folder where EyeBeam saves the layout of the map. Commit it to Git to
+     * share the layout with your team.
+     */
+    'saved_files_folder' => base_path('eyebeam'),
+
+    /*
      * The folders that are searched for models, including their subfolders.
      */
     'model_folders' => [

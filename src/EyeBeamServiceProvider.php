@@ -3,9 +3,11 @@
 namespace EyeBeam;
 
 use EyeBeam\Commands\ScanProjectCommand;
+use EyeBeam\MapLayout\MapLayoutFile;
 use EyeBeam\Scanning\ModelFinder;
 use EyeBeam\Scanning\ProjectScanner;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\ServiceProvider;
 
 class EyeBeamServiceProvider extends ServiceProvider
@@ -19,6 +21,11 @@ class EyeBeamServiceProvider extends ServiceProvider
             skippedModels: $application['config']->get('eyebeam.skipped_models'),
         ));
 
+        $this->app->bind(MapLayoutFile::class, fn (Application $application): MapLayoutFile => new MapLayoutFile(
+            filesystem: $application->make(Filesystem::class),
+            folderPath: $application['config']->get('eyebeam.saved_files_folder'),
+        ));
+
         $this->app->when(ProjectScanner::class)
             ->needs('$skippedTables')
             ->giveConfig('eyebeam.skipped_tables');
@@ -26,15 +33,20 @@ class EyeBeamServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        if (! $this->app->runningInConsole() || ! $this->isAllowedInThisEnvironment()) {
+        if (! $this->isAllowedInThisEnvironment()) {
             return;
         }
 
-        $this->publishes([
-            __DIR__.'/../config/eyebeam.php' => config_path('eyebeam.php'),
-        ], 'eyebeam-config');
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'eyebeam');
+        $this->loadRoutesFrom(__DIR__.'/../routes/eyebeam.php');
 
-        $this->commands([ScanProjectCommand::class]);
+        if ($this->app->runningInConsole()) {
+            $this->publishes([
+                __DIR__.'/../config/eyebeam.php' => config_path('eyebeam.php'),
+            ], 'eyebeam-config');
+
+            $this->commands([ScanProjectCommand::class]);
+        }
     }
 
     private function isAllowedInThisEnvironment(): bool

@@ -17,4 +17,10 @@ class AllowedEnvironmentTest extends TestCase
     {
         $this->assertArrayNotHasKey('eyebeam:scan', $this->app->make(Kernel::class)->all());
     }
+
+    public function test_the_page_is_missing_in_other_environments(): void
+    {
+        $this->get('/eyebeam')->assertNotFound();
+        $this->get('/eyebeam/scan')->assertNotFound();
+    }
 }

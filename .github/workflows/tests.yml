@@ -1,8 +1,9 @@
 name: Tests
 
+# Every push is tested. A pull request is only tested separately when it comes
+# from a copy of the repository, because its pushes happen there.
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -11,6 +12,7 @@ permissions:
 jobs:
   tests:
     name: PHP ${{ matrix.php-version }}, ${{ matrix.database }}
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     strategy:
@@ -54,8 +56,31 @@ jobs:
           DB_USERNAME: demo_shop
           DB_PASSWORD: demo_shop
 
+  page:
+    name: Page
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      - run: npm run build
+
+      - name: Check that the built page in dist is up to date
+        run: git diff --exit-code --stat -- dist
+
   docker-setup:
-    name: Docker setup
+    name: Docker setup and browser tests
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     steps:
@@ -64,6 +89,17 @@ jobs:
       - run: docker compose up --build --detach --wait
 
       - run: docker compose exec --no-TTY demo-shop php artisan eyebeam:scan
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run test:browser
 
       - if: failure()
         run: docker compose logs
