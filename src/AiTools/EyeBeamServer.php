@@ -2,6 +2,7 @@
 
 namespace EyeBeam\AiTools;
 
+use Composer\InstalledVersions;
 use Laravel\Mcp\Server;
 
 class EyeBeamServer extends Server
@@ -23,8 +24,6 @@ class EyeBeamServer extends Server
 
     protected string $name = 'EyeBeam';
 
-    protected string $version = '0.1.0';
-
     protected string $instructions = <<<'TEXT'
         EyeBeam shows the models, tables and relationships of this Laravel project on a map that the person has open in a browser.
 
@@ -39,4 +38,9 @@ class EyeBeamServer extends Server
         TEXT;
 
     protected array $tools = self::TOOLS;
+
+    protected function boot(): void
+    {
+        $this->version = InstalledVersions::getPrettyVersion('ktoyoshima/eyebeam') ?? 'unknown';
+    }
 }

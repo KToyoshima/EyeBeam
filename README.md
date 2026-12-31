@@ -3,15 +3,55 @@
 EyeBeam shows the models and tables of a Laravel project, and how they are
 connected.
 
-It is at an early stage. Today it draws a map of a project, points out where the
-code and the database do not match, runs sample data through the models, and
-writes new models, fields and relationships to your code. AI tools can connect
-to it too.
+![The map of a small shop, with its tables and the lines between them](docs/map.png)
 
-## Requirements
+- See every model, table and relationship on one map
+- Find the places where your code and your database do not match
+- Run sample data through your real models, away from your own data
+- Draft models, fields and relationships, then write them to your code
+- Let AI tools do the same through MCP, with your approval
 
-- PHP 8.3 or newer
-- Laravel 13
+EyeBeam is new, so expect changes between versions. They are listed in
+[CHANGELOG.md](CHANGELOG.md).
+
+## Install it in your project
+
+You need PHP 8.3 or newer, Laravel 12 or 13, and Composer. In the folder of your
+project, run:
+
+```bash
+composer require ktoyoshima/eyebeam --dev
+```
+
+Start your project as you always do, for example with `php artisan serve`, and
+add `/eyebeam` to its address: http://localhost:8000/eyebeam. If your project
+runs in Docker, run the command in its container.
+
+EyeBeam only switches on in the `local` and `testing` environments. It saves what
+you make in a folder called `eyebeam` in your project, which you can commit to
+share it with your team. Commit your work before you let EyeBeam write code, so
+that you can always go back.
+
+### If something is missing
+
+- **The page says 404.** Check that `.env` has `APP_ENV=local`. Then run
+  `php artisan optimize:clear`, because Laravel may remember older routes.
+- **Models are missing.** EyeBeam looks in `app/Models`. For other folders, run
+  `php artisan vendor:publish --tag=eyebeam-config` and add them to
+  `model_folders` in `config/eyebeam.php`.
+- **A simulation cannot create its database.** EyeBeam shows the commands that
+  give your database user this permission.
+
+### Update or remove it
+
+```bash
+composer update ktoyoshima/eyebeam
+composer remove ktoyoshima/eyebeam --dev
+```
+
+The code that EyeBeam wrote does not need EyeBeam, so it stays and keeps
+working. After removing the package, you can delete the `eyebeam` folder and
+`config/eyebeam.php`.
 
 ## Try it with the demo shop
 
@@ -205,8 +245,6 @@ model. To leave a model out, publish the settings and add it to
 ```bash
 php artisan vendor:publish --tag=eyebeam-config
 ```
-
-EyeBeam only switches on in the `local` and `testing` environments.
 
 ## Run the tests
 

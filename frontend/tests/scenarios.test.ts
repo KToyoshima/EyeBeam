@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { buildMap } from '../src/buildMap';
 import { buildPlaybackFrame } from '../src/playback';
 import type { StepResult } from '../src/scenarioTypes';
-import { describeStep, relationshipPaths, suggestScenario } from '../src/scenarioSteps';
+import { describeStep, leaveOutPackageModels, relationshipPaths, suggestScenario } from '../src/scenarioSteps';
 import { createLink, createRelationship, createTable } from './exampleScan';
 import type { ScannedModel, ScannedRelationship } from '../src/scanTypes';
 
@@ -52,6 +52,15 @@ function createChange(tableName: string, numberOfRowsAdded: number, numberOfRows
 }
 
 describe('scenarios', () => {
+    test('a model in a package is not part of a scenario', () => {
+        const user = createModel('User', 'users', [
+            createRelationship('notifications', 'MorphMany', [], { relatedModelClass: 'Illuminate\\Notifications\\DatabaseNotification' }),
+        ]);
+
+        expect(suggestScenario(leaveOutPackageModels([user]))).toBeNull();
+        expect(leaveOutPackageModels(models)).toEqual(models);
+    });
+
     test('the first scenario uses the model that owns the most others', () => {
         expect(suggestScenario(models)?.steps.map(describeStep)).toEqual([
             'Create 1 Customer with 3 orders and 3 reviews',

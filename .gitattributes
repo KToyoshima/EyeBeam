@@ -1,0 +1,16 @@
+# Projects that install EyeBeam only get what they need to run it.
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/compose.yaml export-ignore
+/demo-shop export-ignore
+/docker export-ignore
+/frontend export-ignore
+/package-lock.json export-ignore
+/package.json export-ignore
+/phpunit.xml export-ignore
+/playwright.config.ts export-ignore
+/tests export-ignore
+/tsconfig.json export-ignore
+/vite.config.ts export-ignore
+/docs export-ignore

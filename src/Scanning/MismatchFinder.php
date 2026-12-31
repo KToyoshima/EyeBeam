@@ -123,9 +123,9 @@ class MismatchFinder
             $usedTables[$model->connectionName][$model->tableName] = true;
 
             foreach ($model->relationships as $relationship) {
-                if ($relationship->pivotTableName !== null) {
-                    $pivotColumn = $relationship->columnLinks[0]->keyColumn;
-                    $usedTables[$pivotColumn->connectionName][$pivotColumn->tableName] = true;
+                // This includes pivot tables, and tables with a model in a package.
+                foreach ($relationship->requiredColumns() as $column) {
+                    $usedTables[$column->connectionName][$column->tableName] = true;
                 }
             }
         }

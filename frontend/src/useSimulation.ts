@@ -4,7 +4,7 @@ import { mergeScenarios } from './mergeScenarios';
 import { buildPlaybackFrame } from './playback';
 import type { PlaybackFrame } from './playback';
 import type { Scenario, ScenarioResult } from './scenarioTypes';
-import { createStep, suggestScenario } from './scenarioSteps';
+import { createStep, leaveOutPackageModels, suggestScenario } from './scenarioSteps';
 import { ChangedSomewhereElse, requestSavedScenarios, requestSimulation, sendScenarios } from './serverRequests';
 import type { ProjectMap } from './useProjectMap';
 
@@ -28,7 +28,7 @@ export function useSimulation(projectMap: ProjectMap) {
     const runError = ref<string | null>(null);
     const saveError = ref<string | null>(null);
 
-    const models = computed(() => projectMap.cards.value.flatMap((card) => card.models)
+    const models = computed(() => leaveOutPackageModels(projectMap.cards.value.flatMap((card) => card.models))
         .sort((firstModel, secondModel) => firstModel.modelClass.localeCompare(secondModel.modelClass)));
     const tables = computed(() => projectMap.cards.value.filter((card) => card.tableExists));
     const selectedScenario = computed(() => scenarios.value.find((scenario) => scenario.id === selectedScenarioId.value) ?? null);

@@ -9,6 +9,7 @@ use EyeBeam\CodeChanges\FileChange;
 use EyeBeam\CodeChanges\PlannedCode;
 use EyeBeam\DatabaseUpdate\MigrationPreviewer;
 use EyeBeam\Scanning\ProjectScanner;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
@@ -147,7 +148,11 @@ class CodeChangeTest extends SimulationTestCase
 
             PHP, $contentsByPath['app/Models/Customer.php']);
 
-        $this->assertStringContainsString("#[Fillable(['title', 'supplier_id'])]", $contentsByPath['app/Models/Repair.php']);
+        // Laravel 12 does not know this attribute, so it leaves nothing to add to.
+        if (class_exists(Fillable::class)) {
+            $this->assertStringContainsString("#[Fillable(['title', 'supplier_id'])]", $contentsByPath['app/Models/Repair.php']);
+        }
+
         $this->assertStringContainsString('return $this->belongsTo(Supplier::class);', $contentsByPath['app/Models/Repair.php']);
         $this->assertStringContainsString("            'title' => 'Bike',\n            'supplier_id' => Supplier::factory(),\n", $contentsByPath['database/factories/RepairFactory.php']);
     }

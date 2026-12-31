@@ -2,7 +2,9 @@
 
 namespace EyeBeam\Scanning;
 
+use Composer\Autoload\ClassLoader;
 use EyeBeam\Scanning\Results\ColumnLink;
+use EyeBeam\Scanning\Results\ColumnReference;
 use EyeBeam\Scanning\Results\ProblemKind;
 use EyeBeam\Scanning\Results\ScannedModel;
 use EyeBeam\Scanning\Results\ScannedRelationship;
@@ -12,6 +14,7 @@ use EyeBeam\Scanning\Results\ScanResult;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;
 use ReflectionClass;
+use ReflectionMethod;
 use Throwable;
 
 /**
@@ -44,7 +47,7 @@ class ProjectScanner
 
         $models = $this->readModels($problems, $addedModelClasses, $addedRelationshipNames);
         $tables = $this->readTables($models, $problems);
-        $models = $this->markForeignKeys($models, $tables);
+        $models = $this->leaveOutUnusedPackageRelationships($this->markForeignKeys($models, $tables), $tables);
 
         // Without its tables, every model of a connection would look broken.
         $unreadableConnectionNames = array_column(array_filter(
@@ -150,6 +153,39 @@ class ProjectScanner
         }
 
         return $scannedTables;
+    }
+
+    /**
+     * Packages give a model relationships that the project may not use. Every
+     * new Laravel project has User::notifications(), but no table for it.
+     *
+     * @param  list<ScannedModel>  $models
+     * @param  list<ScannedTable>  $tables
+     * @return list<ScannedModel>
+     */
+    private function leaveOutUnusedPackageRelationships(array $models, array $tables): array
+    {
+        $tableLookup = new TableLookup($tables);
+        $packageFolder = dirname((string) (new ReflectionClass(ClassLoader::class))->getFileName(), 2).DIRECTORY_SEPARATOR;
+
+        $isUsed = function (ScannedModel $model, ScannedRelationship $relationship) use ($tableLookup, $packageFolder): bool {
+            // A drafted relationship has no method in the code.
+            if (! method_exists($model->modelClass, $relationship->methodName)
+                || ! str_starts_with((string) (new ReflectionMethod($model->modelClass, $relationship->methodName))->getFileName(), $packageFolder)) {
+                return true;
+            }
+
+            return array_all(
+                $relationship->requiredColumns(),
+                fn (ColumnReference $column): bool => $column->tableName === $model->tableName
+                    || $tableLookup->find($column->connectionName, $column->tableName) !== null,
+            );
+        };
+
+        return array_map(fn (ScannedModel $model): ScannedModel => $model->withRelationships(array_values(array_filter(
+            $model->relationships,
+            fn (ScannedRelationship $relationship): bool => $isUsed($model, $relationship),
+        ))), $models);
     }
 
     /**

@@ -84,6 +84,11 @@ class ProjectFiles
         if ($this->filesystem->put("{$this->projectFolder}/{$path}", $content) !== strlen($content)) {
             throw new CodeChangeProblem("The file {$path} could not be written.");
         }
+
+        // PHP can remember the old code for a few seconds, and the next scan needs the new code.
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate("{$this->projectFolder}/{$path}", true);
+        }
     }
 
     public function delete(string $path): void

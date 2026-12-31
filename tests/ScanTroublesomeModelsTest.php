@@ -7,7 +7,10 @@ use EyeBeam\Scanning\Results\ProblemKind;
 use EyeBeam\Scanning\Results\ScanProblem;
 use EyeBeam\Tests\Fixtures\TroublesomeModels\ModelOnUnreachableConnection;
 use EyeBeam\Tests\Fixtures\TroublesomeModels\ModelThatCannotStart;
+use EyeBeam\Tests\Fixtures\TroublesomeModels\ModelThatIsNotified;
 use EyeBeam\Tests\Fixtures\TroublesomeModels\ModelWithTroublesomeMethods;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class ScanTroublesomeModelsTest extends TestCase
 {
@@ -27,7 +30,7 @@ class ScanTroublesomeModelsTest extends TestCase
         $scanResult = $this->scanProject();
 
         $this->assertSame(
-            [ModelOnUnreachableConnection::class, ModelWithTroublesomeMethods::class],
+            [ModelOnUnreachableConnection::class, ModelThatIsNotified::class, ModelWithTroublesomeMethods::class],
             array_column($scanResult->models, 'modelClass'),
         );
         $this->assertNotEmpty($scanResult->tables);
@@ -51,6 +54,25 @@ class ScanTroublesomeModelsTest extends TestCase
             'orders.column_that_does_not_exist',
             $this->problemsOfKind(ProblemKind::RelationshipColumnIsMissing)[0]->explanation,
         );
+    }
+
+    public function test_a_relationship_of_a_package_only_counts_when_its_table_exists(): void
+    {
+        $this->assertSame([], $this->findModel($this->scanProject(), ModelThatIsNotified::class)->relationships);
+
+        Schema::create('notifications', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->morphs('notifiable');
+        });
+
+        try {
+            $scanResult = $this->scanProject();
+
+            $this->assertSame(['notifications'], array_column($this->findModel($scanResult, ModelThatIsNotified::class)->relationships, 'methodName'));
+            $this->assertNotContains('notifications', array_column($this->problemsOfKind(ProblemKind::TableHasNoModel), 'tableName'));
+        } finally {
+            Schema::drop('notifications');
+        }
     }
 
     public function test_scanning_does_not_change_data(): void

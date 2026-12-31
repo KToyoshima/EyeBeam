@@ -6,6 +6,16 @@ import type { ScannedModel, ScannedRelationship } from './scanTypes';
 const typesThatOwnRecords = ['HasOne', 'HasMany', 'MorphOne', 'MorphMany'];
 const typesWithPivotTable = ['BelongsToMany', 'MorphToMany'];
 
+/** A simulation makes records of the project's own models, and not of models in packages, such as notifications. */
+export function leaveOutPackageModels(models: ScannedModel[]): ScannedModel[] {
+    const modelClasses = new Set(models.map((model) => model.modelClass));
+
+    return models.map((model) => ({
+        ...model,
+        relationships: model.relationships.filter(({ relatedModelClass }) => relatedModelClass === null || modelClasses.has(relatedModelClass)),
+    }));
+}
+
 export function relationshipsToCreateThrough(model: ScannedModel | undefined): ScannedRelationship[] {
     return model?.relationships.filter((relationship) => [...typesThatOwnRecords, ...typesWithPivotTable].includes(relationship.type)) ?? [];
 }
