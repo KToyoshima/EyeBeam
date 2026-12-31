@@ -321,3 +321,70 @@ test('a draft that does not fit is explained, and can be discarded', async ({ pa
     await draftPanel.getByRole('button', { name: 'Discard draft' }).click();
     await expect(page.locator('.draft-list')).toHaveCount(0);
 });
+
+test('the code and the database change only after each is approved', async ({ page }) => {
+    const changesPanel = page.getByRole('complementary', { name: 'Changes' });
+    const approvals: string[] = [];
+
+    // The preview is real. The approvals stop here, so that this test does not change the demo shop.
+    await page.route(/\/eyebeam\/code-changes$/, async (route) => {
+        approvals.push('code');
+        await route.fulfill({ json: { message: 'Written.' } });
+    });
+    await page.route(/\/eyebeam\/database-update/, async (route) => {
+        const isApproval = route.request().method() === 'POST' && !route.request().url().endsWith('/preview');
+
+        if (isApproval) {
+            approvals.push('database');
+        }
+
+        const migrationNames = approvals.length === 1 ? ['2030_01_01_000000_create_suppliers_table'] : [];
+        await route.fulfill({
+            json: {
+                migrationNames,
+                fingerprint: 'example',
+                migrations: migrationNames.map((name) => ({ name, queries: ['create table `suppliers` (`id` bigint)'], error: null })),
+                problem: null,
+            },
+        });
+    });
+
+    await page.getByRole('button', { name: 'Add model' }).click();
+    await page.getByRole('textbox', { name: 'Model name' }).fill('Supplier');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await page.getByRole('button', { name: 'Write to code' }).click();
+
+    await expect(changesPanel.locator('.file-comparison summary')).toHaveText([
+        /^database\/migrations\/\d{4}_\d\d_\d\d_\d{6}_create_suppliers_table\.php\s*New file$/,
+        /^database\/factories\/SupplierFactory\.php\s*New file$/,
+        /^app\/Models\/Supplier\.php\s*New file$/,
+    ]);
+    await expect(changesPanel).toContainText('class Supplier extends Model');
+    expect(approvals).toEqual([]);
+
+    await changesPanel.getByRole('button', { name: 'Write to code' }).click();
+    await expect(changesPanel).toContainText('3 files written to your project.');
+    await expect(changesPanel).toContainText('create table `suppliers`');
+    expect(approvals).toEqual(['code']);
+
+    await changesPanel.getByRole('button', { name: 'Not now' }).click();
+    await expect(page.locator('.update-message')).toContainText('1 migration has not run yet');
+    await page.getByRole('button', { name: 'Update database' }).click();
+    await changesPanel.getByRole('button', { name: 'Update database' }).click();
+    await expect(changesPanel).toContainText('Your database is up to date.');
+    await expect(page.locator('.update-message')).toHaveCount(0);
+    expect(approvals).toEqual(['code', 'database']);
+});
+
+test('saving a draft writes it immediately when the person chose that', async ({ page }) => {
+    await page.route(/\/eyebeam\/code-changes$/, (route) => route.fulfill({ json: { message: 'Written.' } }));
+    await page.evaluate(() => localStorage.setItem('eyebeam-writes-immediately', 'yes'));
+    await openMap(page);
+
+    await page.getByRole('button', { name: 'Add model' }).click();
+    await page.getByRole('textbox', { name: 'Model name' }).fill('Supplier');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+
+    await expect(page.getByRole('complementary', { name: 'Changes' })).toContainText('3 files written to your project.');
+    await expect(page.locator('.draft-list')).toHaveCount(0);
+});

@@ -107,6 +107,33 @@ EyeBeam checks each draft against your project, for example for a table or a
 method that already exists. Simulations include every draft, so you can test a
 new relationship with sample data first.
 
+## Write changes to your code
+
+EyeBeam edits the real files of your project. Your code and your database change
+in two steps, and you approve each of them.
+
+1. Choose **Write to code** under your drafts. You see every line that will
+   change: a new model with its factory, the migrations, and what is added to
+   models and factories that you already have. Nothing else in those files
+   changes.
+2. Choose **Update database**. EyeBeam first tries your new migrations in the
+   simulation database and shows their SQL. Then it runs them on the database
+   that your project uses, as `php artisan migrate` does.
+
+The changes appear in Git like any other edit, so you can review or undo them
+there. If a file changed after you opened the preview, nothing is written.
+
+To undo what you tried in the demo shop, run this in the EyeBeam folder:
+
+```
+docker compose exec demo-shop php artisan migrate:rollback
+git restore demo-shop && git clean -fd demo-shop/app demo-shop/database
+```
+
+To skip the first preview, select **Write changes immediately**. EyeBeam then
+writes your drafts each time you save one. Your browser remembers this choice,
+and the database still waits for you.
+
 ## What a scan reports
 
 - Models and the table that each one uses

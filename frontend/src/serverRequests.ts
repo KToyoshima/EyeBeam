@@ -1,3 +1,4 @@
+import type { CodePreview, DatabasePreview } from './codeChangeTypes';
 import type { DraftProblem, ProjectDrafts } from './draftTypes';
 import type { MapLayout } from './mapTypes';
 import type { Scenario, ScenarioResult } from './scenarioTypes';
@@ -58,4 +59,24 @@ export function requestSavedDrafts(): Promise<{ drafts: ProjectDrafts; problems:
 
 export function sendDrafts(drafts: ProjectDrafts): Promise<{ problems: DraftProblem[] }> {
     return sendRequest('drafts', { method: 'PUT', body: JSON.stringify(drafts) });
+}
+
+export function requestCodePreview(): Promise<CodePreview> {
+    return sendRequest('code-changes/preview', { method: 'POST' });
+}
+
+export function sendApprovalOfCode({ plannedAt, fingerprint }: CodePreview): Promise<void> {
+    return sendRequest('code-changes', { method: 'POST', body: JSON.stringify({ plannedAt, fingerprint }) });
+}
+
+export async function requestPendingMigrations(): Promise<string[]> {
+    return (await sendRequest<{ migrationNames: string[] }>('database-update')).migrationNames;
+}
+
+export function requestDatabasePreview(): Promise<DatabasePreview> {
+    return sendRequest('database-update/preview', { method: 'POST' });
+}
+
+export function sendApprovalOfDatabaseUpdate({ fingerprint }: DatabasePreview): Promise<void> {
+    return sendRequest('database-update', { method: 'POST', body: JSON.stringify({ fingerprint }) });
 }

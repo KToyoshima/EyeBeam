@@ -21,7 +21,7 @@ export function createField(): DraftedField {
 }
 
 /** Holds the drafts of the project, and the one that is being edited. */
-export function useDrafts(projectMap: ProjectMap) {
+export function useDrafts(projectMap: ProjectMap, whenDraftIsSaved: () => Promise<void>) {
     const { cards, drafts } = projectMap;
     const problems = ref<DraftProblem[]>([]);
     const editedDraft = ref<EditedDraft | null>(null);
@@ -190,6 +190,7 @@ export function useDrafts(projectMap: ProjectMap) {
 
         if (await save(newDrafts) && problemsOfEditedDraft.value.length === 0) {
             stopEditing();
+            await whenDraftIsSaved();
         }
     }
 

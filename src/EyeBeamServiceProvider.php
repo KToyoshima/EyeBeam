@@ -2,6 +2,8 @@
 
 namespace EyeBeam;
 
+use EyeBeam\CodeChanges\ProjectFiles;
+use EyeBeam\Commands\PreviewMigrationsCommand;
 use EyeBeam\Commands\ScanProjectCommand;
 use EyeBeam\Commands\SimulateScenarioCommand;
 use EyeBeam\Drafts\DraftChecker;
@@ -11,8 +13,8 @@ use EyeBeam\SavedFiles\SavedJsonFile;
 use EyeBeam\Scanning\ModelFinder;
 use EyeBeam\Scanning\ProjectScanner;
 use EyeBeam\Simulation\ScenarioFile;
-use EyeBeam\Simulation\ScenarioProcess;
 use EyeBeam\Simulation\ScenarioRunner;
+use EyeBeam\Simulation\SimulationProcess;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\ServiceProvider;
@@ -40,10 +42,16 @@ class EyeBeamServiceProvider extends ServiceProvider
             $this->savedFile($application, 'drafts.json'),
         ));
 
-        $this->app->bind(ScenarioProcess::class, fn (Application $application): ScenarioProcess => new ScenarioProcess(
+        $this->app->bind(SimulationProcess::class, fn (Application $application): SimulationProcess => new SimulationProcess(
             filesystem: $application->make(Filesystem::class),
             projectFolder: $application->basePath(),
             timeLimitInSeconds: $application['config']->get('eyebeam.simulation.time_limit_in_seconds'),
+        ));
+
+        $this->app->bind(ProjectFiles::class, fn (Application $application): ProjectFiles => new ProjectFiles(
+            filesystem: $application->make(Filesystem::class),
+            projectFolder: $application->basePath(),
+            migrationFolder: $application->databasePath('migrations'),
         ));
 
         $this->app->when(ScenarioRunner::class)
@@ -69,7 +77,7 @@ class EyeBeamServiceProvider extends ServiceProvider
                 __DIR__.'/../config/eyebeam.php' => config_path('eyebeam.php'),
             ], 'eyebeam-config');
 
-            $this->commands([ScanProjectCommand::class, SimulateScenarioCommand::class]);
+            $this->commands([PreviewMigrationsCommand::class, ScanProjectCommand::class, SimulateScenarioCommand::class]);
         }
     }
 

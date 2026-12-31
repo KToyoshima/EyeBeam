@@ -6,7 +6,13 @@ if [ ! -f .env ]; then
     cp .env.example .env
 fi
 
-composer install --no-interaction
+# The lock file does not know what a newer EyeBeam needs.
+if [ -f composer.lock ] && [ ../composer.json -nt composer.lock ]; then
+    composer update ktoyoshima/eyebeam --with-all-dependencies --no-interaction
+    touch composer.lock
+else
+    composer install --no-interaction
+fi
 
 if ! grep -q '^APP_KEY=base64:' .env; then
     php artisan key:generate

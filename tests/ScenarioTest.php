@@ -3,8 +3,8 @@
 namespace EyeBeam\Tests;
 
 use App\Models\Customer;
-use EyeBeam\Simulation\Results\ScenarioResult;
-use EyeBeam\Simulation\ScenarioProcess;
+use EyeBeam\Simulation\SimulationProblem;
+use EyeBeam\Simulation\SimulationProcess;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
 use Mockery\MockInterface;
@@ -41,7 +41,7 @@ class ScenarioTest extends SimulationTestCase
 
     public function test_an_invalid_scenario_is_neither_saved_nor_run(): void
     {
-        $this->mock(ScenarioProcess::class, fn (MockInterface $scenarioProcess) => $scenarioProcess->shouldNotReceive('run'));
+        $this->mock(SimulationProcess::class, fn (MockInterface $simulationProcess) => $simulationProcess->shouldNotReceive('run'));
 
         $scenario = $this->exampleScenario();
         $scenario['steps'][0]['count'] = 5000;
@@ -55,8 +55,8 @@ class ScenarioTest extends SimulationTestCase
     {
         $scenario = $this->exampleScenario();
 
-        $this->mock(ScenarioProcess::class, fn (MockInterface $scenarioProcess) => $scenarioProcess
-            ->shouldReceive('run')->once()->with($scenario)->andReturn(new ScenarioResult('passed')));
+        $this->mock(SimulationProcess::class, fn (MockInterface $simulationProcess) => $simulationProcess
+            ->shouldReceive('run')->once()->with('eyebeam:simulate', $scenario)->andReturn(['status' => 'passed']));
 
         $this->postJson('/eyebeam/simulations', $scenario)->assertOk()->assertJsonPath('status', 'passed');
     }
@@ -65,22 +65,20 @@ class ScenarioTest extends SimulationTestCase
     {
         // There is no artisan file in this folder.
         $this->app->setBasePath($this->projectFolder);
-        $scenarioProcess = $this->app->make(ScenarioProcess::class);
 
-        $result = $scenarioProcess->run($this->exampleScenario());
-
-        $this->assertSame('could-not-run', $result->status);
-        $this->assertStringContainsString('stopped unexpectedly', $result->explanation);
+        $this->postJson('/eyebeam/simulations', $this->exampleScenario())->assertOk()
+            ->assertJsonPath('status', 'could-not-run')
+            ->assertJsonPath('explanation', fn (string $explanation): bool => str_contains($explanation, 'stopped unexpectedly'));
     }
 
     public function test_a_run_that_takes_too_long_is_stopped(): void
     {
         File::put($this->projectFolder.'/artisan', '<?php sleep(20);');
-        $scenarioProcess = new ScenarioProcess(new Filesystem, $this->projectFolder, timeLimitInSeconds: 1);
+        $simulationProcess = new SimulationProcess(new Filesystem, $this->projectFolder, timeLimitInSeconds: 1);
 
-        $result = $scenarioProcess->run($this->exampleScenario());
-
-        $this->assertStringContainsString('stopped after 1 seconds', $result->explanation);
+        $this->expectException(SimulationProblem::class);
+        $this->expectExceptionMessage('stopped after 1 seconds');
+        $simulationProcess->run('eyebeam:simulate', $this->exampleScenario());
     }
 
     public function test_only_one_simulation_runs_at_a_time(): void

@@ -38,7 +38,7 @@ class DraftApplier
         foreach ($project->drafts->models as $draftedModel) {
             $modelFile = "{$workingFolder}/drafted-models/".str_replace('\\', '/', $draftedModel['modelClass']).'.php';
             $this->filesystem->ensureDirectoryExists(dirname($modelFile));
-            $this->filesystem->put($modelFile, $this->modelCode->write($draftedModel));
+            $this->filesystem->put($modelFile, $this->modelCode->write($draftedModel, $project->scanResult->defaultConnectionName));
             $this->filesystem->requireOnce($modelFile);
         }
 
