@@ -2,6 +2,9 @@
 
 namespace EyeBeam\Commands;
 
+use EyeBeam\Drafts\DraftFile;
+use EyeBeam\Drafts\DraftRules;
+use EyeBeam\Drafts\ProjectDrafts;
 use EyeBeam\SavedFiles\UnreadableSavedFile;
 use EyeBeam\Simulation\Results\ScenarioResult;
 use EyeBeam\Simulation\ScenarioFile;
@@ -20,7 +23,7 @@ class SimulateScenarioCommand extends Command
 
     protected $description = 'Run a scenario with sample data in a separate simulation database';
 
-    public function handle(ScenarioFile $scenarioFile, ScenarioRunner $scenarioRunner, Filesystem $filesystem): int
+    public function handle(ScenarioFile $scenarioFile, DraftFile $draftFile, ScenarioRunner $scenarioRunner, Filesystem $filesystem): int
     {
         // The simulation database is shared, so only one scenario can use it.
         $lockFile = fopen(sys_get_temp_dir().'/eyebeam-simulation-'.md5(base_path()).'.lock', 'c');
@@ -39,6 +42,7 @@ class SimulateScenarioCommand extends Command
             $scenario = $pageFolder === null
                 ? $this->findSavedScenario($scenarioFile)
                 : json_decode($filesystem->get("{$pageFolder}/scenario.json"), true, flags: JSON_THROW_ON_ERROR);
+            $drafts = $draftFile->read();
         } catch (UnreadableSavedFile $error) {
             $this->components->error($error->getMessage());
 
@@ -47,6 +51,17 @@ class SimulateScenarioCommand extends Command
 
         if ($scenario === null) {
             return self::FAILURE;
+        }
+
+        $draftValidator = Validator::make($drafts, DraftRules::all(), DraftRules::messages());
+
+        // Names in the drafts become code, and a person can edit the file by hand.
+        if ($draftValidator->fails()) {
+            return $this->showResult(
+                new ScenarioResult('could-not-run', 'The saved drafts are not valid. '.implode(' ', $draftValidator->errors()->all())),
+                [],
+                $filesystem,
+            );
         }
 
         $validator = Validator::make($scenario, ScenarioRules::forScenarioAt(''));
@@ -60,7 +75,7 @@ class SimulateScenarioCommand extends Command
         $workingFolder = $pageFolder ?? WorkingFolder::create($filesystem);
 
         try {
-            return $this->showResult($scenarioRunner->run($scenario, $workingFolder), $scenario['steps'], $filesystem);
+            return $this->showResult($scenarioRunner->run($scenario, ProjectDrafts::fromSaved($drafts), $workingFolder), $scenario['steps'], $filesystem);
         } finally {
             if ($pageFolder === null) {
                 $filesystem->deleteDirectory($workingFolder);

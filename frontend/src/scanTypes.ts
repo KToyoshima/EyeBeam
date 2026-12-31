@@ -1,4 +1,4 @@
-/** These types match the classes in src/Scanning/Results. */
+/** These types match the classes in src/Scanning/Results. The page adds the draft marks. */
 
 export interface ScannedColumn {
     name: string;
@@ -8,6 +8,7 @@ export interface ScannedColumn {
     isPrimaryKey: boolean;
     isUnique: boolean;
     increasesAutomatically: boolean;
+    isDraft?: boolean;
 }
 
 export interface ScannedForeignKey {
@@ -23,6 +24,7 @@ export interface ScannedTable {
     name: string;
     columns: ScannedColumn[];
     foreignKeys: ScannedForeignKey[];
+    isDraft?: boolean;
 }
 
 export interface ColumnReference {
@@ -46,6 +48,7 @@ export interface ScannedRelationship {
     throughModelClass: string | null;
     modelTypeColumn: ColumnReference | null;
     modelKeyColumn: ColumnReference | null;
+    draftId?: string;
 }
 
 export interface ScannedModel {
@@ -54,6 +57,7 @@ export interface ScannedModel {
     connectionName: string;
     tableName: string;
     relationships: ScannedRelationship[];
+    isDraft?: boolean;
 }
 
 export interface ScanProblem {
@@ -68,4 +72,5 @@ export interface ScanResult {
     models: ScannedModel[];
     tables: ScannedTable[];
     problems: ScanProblem[];
+    defaultConnectionName: string;
 }

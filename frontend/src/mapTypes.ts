@@ -16,6 +16,7 @@ export interface TableCard {
     title: string;
     connectionName: string;
     tableExists: boolean;
+    isDraft: boolean;
     columns: ScannedColumn[];
     linkedColumnNames: Set<string>;
     models: ScannedModel[];
@@ -31,6 +32,7 @@ export interface RelationshipLine {
     referencedCardId: string;
     referencedColumnName: string;
     hasForeignKey: boolean;
+    isDraft: boolean;
     label: string;
 }
 

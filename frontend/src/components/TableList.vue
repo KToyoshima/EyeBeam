@@ -4,11 +4,14 @@ import { shortClassName } from '../buildMap';
 import type { TableCard } from '../mapTypes';
 import type { ScanProblem } from '../scanTypes';
 import { searchCards } from '../searchCards';
+import type { Drafts } from '../useDrafts';
 import type { ProjectMap } from '../useProjectMap';
 
-const { projectMap } = defineProps<{ projectMap: ProjectMap }>();
+const { drafts, projectMap } = defineProps<{ drafts: Drafts; projectMap: ProjectMap }>();
 const emit = defineEmits<{ show: [card: TableCard] }>();
 const { cards, highlightedCardIds, layout, problems } = projectMap;
+
+const { allDrafts, loadError: draftError, problems: draftProblems } = drafts;
 
 const searchText = ref('');
 const matches = computed(() => searchCards(cards.value, searchText.value));
@@ -48,6 +51,19 @@ function findCardOfProblem(problem: ScanProblem): TableCard | undefined {
                     </button>
                 </li>
             </ul>
+
+            <section v-if="allDrafts.length > 0 || draftError" class="draft-list">
+                <h2>Drafts</h2>
+                <p v-if="draftError" class="is-not-met" role="alert">{{ draftError }}</p>
+                <ul>
+                    <li v-for="listedDraft in allDrafts" :key="listedDraft.draft.id">
+                        <button type="button" @click="drafts.edit(listedDraft)">
+                            {{ drafts.describeDraft(listedDraft) }}
+                            <small v-if="draftProblems.some((problem) => problem.isBlocking && problem.draftId === listedDraft.draft.id)" class="is-not-met">Fix first</small>
+                        </button>
+                    </li>
+                </ul>
+            </section>
 
             <section v-if="layout.highlights.length > 0">
                 <h2>Saved highlights</h2>

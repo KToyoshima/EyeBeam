@@ -12,6 +12,7 @@
     --beam: light-dark(#d08700, #f5b82e);
     --beam-glow: light-dark(#f5b82e66, #f5b82e40);
     --warning: light-dark(#b3381f, #ff9a80);
+    --draft: light-dark(#6b3fc4, #b794ff);
     --focus: light-dark(#1f5fbf, #7fb2ff);
 
     --group-blue: light-dark(#2f6fc4, #6ea6ee);
@@ -591,6 +592,131 @@ input[type='checkbox'] {
     color: var(--surface);
 }
 
+/* Drafts */
+
+.table-card.is-draft {
+    border: 1.5px dashed var(--draft);
+}
+
+.draft-tag {
+    position: absolute;
+    top: 9px;
+    right: 10px;
+    padding: 0 7px;
+    border-radius: 9px;
+    background: var(--draft);
+    color: var(--surface);
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 18px;
+}
+
+.table-card li.is-draft .column-name,
+.draft-mark,
+.draft-note {
+    color: var(--draft);
+}
+
+.relationship-line.is-draft:not(.is-highlighted) .vue-flow__edge-path,
+.relationship-line.is-draft:not(.is-highlighted) .moving-dots {
+    stroke: var(--draft);
+}
+
+.vue-flow .vue-flow__handle.connect-handle {
+    bottom: -9px;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--draft);
+    cursor: crosshair;
+    opacity: 0;
+    pointer-events: auto;
+    transition: opacity 0.15s;
+}
+
+.vue-flow__node:hover .connect-handle,
+.vue-flow__node:focus-visible .connect-handle {
+    opacity: 1;
+}
+
+.vue-flow__connection-path {
+    stroke: var(--draft);
+    stroke-width: 3;
+}
+
+.draft-list li {
+    display: flex;
+}
+
+.draft-list button {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 6px;
+    border-color: transparent;
+    background: none;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.draft-button {
+    align-self: flex-start;
+    margin-top: 4px;
+    padding: 1px 8px;
+    border-color: var(--draft);
+    color: var(--draft);
+    font-size: 12px;
+}
+
+.draft-panel form,
+.drafted-fields,
+.drafted-fields li {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.draft-panel form {
+    gap: 10px;
+}
+
+.draft-panel h3 {
+    margin-top: 6px;
+    font-size: 13px;
+}
+
+.drafted-fields li {
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.draft-panel label {
+    font-size: 13px;
+}
+
+.stacked-label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.relationship-sentence {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.draft-problems {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+}
+
 /* Simulation */
 
 .simulate-button,
@@ -601,7 +727,8 @@ input[type='checkbox'] {
     font-weight: 650;
 }
 
-.simulation-panel {
+.simulation-panel,
+.draft-panel {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -612,17 +739,20 @@ input[type='checkbox'] {
     background: var(--surface);
 }
 
-.simulation-panel > * {
+.simulation-panel > *,
+.draft-panel > * {
     flex-shrink: 0;
 }
 
-.simulation-panel > header {
+.simulation-panel > header,
+.draft-panel > header {
     display: flex;
     align-items: center;
     justify-content: space-between;
 }
 
-.simulation-panel h2 {
+.simulation-panel h2,
+.draft-panel h2 {
     font-size: 16px;
 }
 
@@ -631,7 +761,8 @@ input[type='checkbox'] {
     font-size: 12.5px;
 }
 
-.simulation-panel p {
+.simulation-panel p,
+.draft-panel p {
     font-size: 13px;
     overflow-wrap: anywhere;
     white-space: pre-line;
@@ -863,6 +994,7 @@ input[type='checkbox'] {
 
 @media (max-width: 1000px) {
     .card-details,
+    .draft-panel,
     .simulation-panel {
         position: absolute;
         right: 0;

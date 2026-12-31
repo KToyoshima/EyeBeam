@@ -2,6 +2,7 @@
 
 namespace EyeBeam\Scanning;
 
+use Closure;
 use EyeBeam\Scanning\Results\ColumnLink;
 use EyeBeam\Scanning\Results\ColumnReference;
 use EyeBeam\Scanning\Results\ScannedRelationship;
@@ -41,7 +42,7 @@ class RelationshipReader
             }
 
             try {
-                $relationship = $this->callWithoutRunningQueries($model, $method);
+                $relationship = $this->callWithoutRunningQueries($model, fn (): mixed => $method->invoke($model));
 
                 if ($relationship instanceof Relation) {
                     $scannedRelationships[] = $this->describeRelationship($method->getName(), $model, $relationship);
@@ -52,6 +53,18 @@ class RelationshipReader
         }
 
         return $scannedRelationships;
+    }
+
+    /**
+     * Reads a relationship that was added while the project runs, so that the
+     * model has no method for it.
+     */
+    public function readAddedRelationship(Model $model, string $relationshipName): ScannedRelationship
+    {
+        return $this->describeRelationship($relationshipName, $model, $this->callWithoutRunningQueries(
+            $model,
+            fn (): mixed => $model->{$relationshipName}(),
+        ));
     }
 
     private function looksLikeRelationship(ReflectionMethod $method): bool
@@ -95,12 +108,12 @@ class RelationshipReader
      * Calls a relationship method while the model's connection only records
      * queries, so that a method that does more than expected cannot change data.
      */
-    private function callWithoutRunningQueries(Model $model, ReflectionMethod $method): mixed
+    private function callWithoutRunningQueries(Model $model, Closure $callMethod): mixed
     {
         $relationship = null;
 
-        $model->getConnection()->pretend(function () use ($model, $method, &$relationship): void {
-            $relationship = Relation::noConstraints(fn (): mixed => $method->invoke($model));
+        $model->getConnection()->pretend(function () use ($callMethod, &$relationship): void {
+            $relationship = Relation::noConstraints($callMethod);
         });
 
         return $relationship;

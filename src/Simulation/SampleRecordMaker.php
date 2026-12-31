@@ -3,8 +3,10 @@
 namespace EyeBeam\Simulation;
 
 use Error;
+use EyeBeam\Drafts\Plan\NewColumn;
 use EyeBeam\Scanning\Results\ScannedColumn;
 use EyeBeam\Scanning\Results\ScannedModel;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,8 +21,8 @@ use Illuminate\Support\Collection as ListOfRecords;
  */
 class SampleRecordMaker
 {
-    /** @var list<string> The models that are being created right now. */
-    private array $modelClassesInProgress = [];
+    /** @var list<string> The models that wait for a record of another model right now. */
+    private array $modelClassesThatNeedOthers = [];
 
     public function __construct(
         private readonly SimulatedProject $project,
@@ -103,6 +105,41 @@ class SampleRecordMaker
     }
 
     /**
+     * The factories of the project do not know the drafted columns yet, so every
+     * new record gets a value for them here.
+     *
+     * @param  list<NewColumn>  $draftedColumns
+     */
+    public function fillDraftedColumns(Dispatcher $events, array $draftedColumns): void
+    {
+        $columnNamesByTable = [];
+
+        foreach ($draftedColumns as $draftedColumn) {
+            $columnNamesByTable["{$draftedColumn->connectionName}:{$draftedColumn->tableName}"][] = $draftedColumn->name;
+        }
+
+        if ($columnNamesByTable === []) {
+            return;
+        }
+
+        $events->listen('eloquent.creating: *', function (string $eventName, array $eventData) use ($columnNamesByTable): void {
+            /** @var Model $record */
+            $record = $eventData[0];
+            $connectionName = $record->getConnection()->getName();
+            $draftedColumnNames = $columnNamesByTable["{$connectionName}:{$record->getTable()}"] ?? [];
+            $scannedModel = $draftedColumnNames === [] ? null : $this->project->tryToFindModel($record::class);
+
+            foreach ($scannedModel === null ? [] : $this->project->findTable($connectionName, $record->getTable())->columns as $column) {
+                if (in_array($column->name, $draftedColumnNames, true)
+                    && $this->needsValue($column)
+                    && ! array_key_exists($column->name, $record->getAttributes())) {
+                    $record->forceFill([$column->name => $this->makeColumnValue($scannedModel, $column)]);
+                }
+            }
+        });
+    }
+
+    /**
      * @param  class-string<Model>  $modelClass
      */
     private function findFactory(string $modelClass): ?Factory
@@ -128,38 +165,28 @@ class SampleRecordMaker
      */
     private function createWithoutFactory(string $modelClass, array $fixedValues): Model
     {
-        if (in_array($modelClass, $this->modelClassesInProgress, true)) {
-            throw new SimulationProblem('EyeBeam could not make a sample '.class_basename($modelClass).', because it needs another one first. Add a factory for this model.');
-        }
+        $scannedModel = $this->project->findModel($modelClass);
+        $table = $this->project->findTable($scannedModel->connectionName, $scannedModel->tableName)
+            ?? throw new SimulationProblem("The model {$modelClass} uses the table \"{$scannedModel->tableName}\", which your migrations do not create.");
+        $record = new $modelClass;
+        $columnsFilledByModel = [
+            ...array_keys($record->getAttributes()),
+            ...($record->usesUniqueIds() ? $record->uniqueIds() : []),
+            ...($record->usesTimestamps() ? [$record->getCreatedAtColumn(), $record->getUpdatedAtColumn()] : []),
+        ];
+        $sampleValues = [];
 
-        $this->modelClassesInProgress[] = $modelClass;
-
-        try {
-            $scannedModel = $this->project->findModel($modelClass);
-            $table = $this->project->findTable($scannedModel->connectionName, $scannedModel->tableName)
-                ?? throw new SimulationProblem("The model {$modelClass} uses the table \"{$scannedModel->tableName}\", which your migrations do not create.");
-            $record = new $modelClass;
-            $columnsFilledByModel = [
-                ...array_keys($record->getAttributes()),
-                ...($record->usesUniqueIds() ? $record->uniqueIds() : []),
-                ...($record->usesTimestamps() ? [$record->getCreatedAtColumn(), $record->getUpdatedAtColumn()] : []),
-            ];
-            $sampleValues = [];
-
-            foreach ($table->columns as $column) {
-                if ($this->needsValue($column)
-                    && ! array_key_exists($column->name, $fixedValues)
-                    && ! in_array($column->name, $columnsFilledByModel, true)) {
-                    $sampleValues[$column->name] = $this->makeColumnValue($scannedModel, $column);
-                }
+        foreach ($table->columns as $column) {
+            if ($this->needsValue($column)
+                && ! array_key_exists($column->name, $fixedValues)
+                && ! in_array($column->name, $columnsFilledByModel, true)) {
+                $sampleValues[$column->name] = $this->makeColumnValue($scannedModel, $column);
             }
-
-            $record->forceFill([...$sampleValues, ...$fixedValues])->save();
-
-            return $record;
-        } finally {
-            array_pop($this->modelClassesInProgress);
         }
+
+        $record->forceFill([...$sampleValues, ...$fixedValues])->save();
+
+        return $record;
     }
 
     private function needsValue(ScannedColumn $column): bool
@@ -176,7 +203,7 @@ class SampleRecordMaker
             }
 
             if ($relationship->type === 'BelongsTo' && $relationship->columnLinks[0]->keyColumn->columnName === $column->name) {
-                return $this->findOrCreate($relationship->relatedModelClass)
+                return $this->findOrCreate($relationship->relatedModelClass, $model->modelClass)
                     ->getAttribute($relationship->columnLinks[0]->referencedColumn->columnName);
             }
         }
@@ -188,7 +215,7 @@ class SampleRecordMaker
                 $relatedModelClass = $this->project->findModelClassOfTable($model->connectionName, $foreignKey->referencedTableName)
                     ?? throw new SimulationProblem("EyeBeam cannot fill {$model->tableName}.{$column->name}, because the table \"{$foreignKey->referencedTableName}\" has no model. Add a factory for ".class_basename($model->modelClass).'.');
 
-                return $this->findOrCreate($relatedModelClass)->getAttribute($foreignKey->referencedColumnNames[0]);
+                return $this->findOrCreate($relatedModelClass, $model->modelClass)->getAttribute($foreignKey->referencedColumnNames[0]);
             }
         }
 
@@ -197,10 +224,27 @@ class SampleRecordMaker
 
     /**
      * @param  class-string<Model>  $modelClass
+     * @param  class-string<Model>  $neededByModelClass
      */
-    private function findOrCreate(string $modelClass): Model
+    private function findOrCreate(string $modelClass, string $neededByModelClass): Model
     {
-        return $this->records->existingRecordsOf($modelClass)->last() ?? $this->create($modelClass, 1)->first();
+        $existingRecord = $this->records->existingRecordsOf($modelClass)->last();
+
+        if ($existingRecord !== null) {
+            return $existingRecord;
+        }
+
+        if ($modelClass === $neededByModelClass || in_array($modelClass, $this->modelClassesThatNeedOthers, true)) {
+            throw new SimulationProblem('EyeBeam could not make a sample '.class_basename($modelClass).', because it needs another one first. Add a factory for this model, or let its key be empty.');
+        }
+
+        $this->modelClassesThatNeedOthers[] = $neededByModelClass;
+
+        try {
+            return $this->create($modelClass, 1)->first();
+        } finally {
+            array_pop($this->modelClassesThatNeedOthers);
+        }
     }
 
     /**

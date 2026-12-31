@@ -13,6 +13,7 @@ final readonly class ScanResult
         public array $models,
         public array $tables,
         public array $problems,
+        public string $defaultConnectionName,
     ) {}
 
     public function isIncomplete(): bool

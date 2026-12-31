@@ -17,9 +17,13 @@ async function measure(element: Locator): Promise<{ x: number; y: number; width:
     return box;
 }
 
-async function openMap(page: Page): Promise<void> {
+function openMap(page: Page): Promise<void> {
+    return openMapWithCards(page, 11);
+}
+
+async function openMapWithCards(page: Page, numberOfCards: number): Promise<void> {
     await page.goto('/eyebeam');
-    await expect(page.locator('.table-card')).toHaveCount(11);
+    await expect(page.locator('.table-card')).toHaveCount(numberOfCards);
     // The map zooms to show everything first.
     await page.waitForTimeout(500);
 }
@@ -58,10 +62,10 @@ test.beforeEach(async ({ page }) => {
             body: JSON.stringify(content),
         })).status;
 
-        return [await save('layout', layout), await save('scenarios', { scenarios: [] })];
+        return [await save('layout', layout), await save('scenarios', { scenarios: [] }), await save('drafts', { models: [], tableChanges: [], relationships: [] })];
     }, emptyLayout);
 
-    expect(statusCodes).toEqual([200, 200]);
+    expect(statusCodes).toEqual([200, 200, 200]);
     await openMap(page);
 });
 
@@ -251,4 +255,69 @@ test('a scenario can be built, is saved, and passes', async ({ page }) => {
     await simulationPanel.getByRole('button', { name: 'Run scenario' }).click();
     await expect(simulationPanel.getByRole('status')).toHaveText('Every step passed.', { timeout: 40_000 });
     await expect(simulationPanel).toContainText('photos has 2 rows.');
+});
+
+test('a drafted model with a drafted relationship can be simulated', async ({ page }) => {
+    const draftPanel = page.getByRole('complementary', { name: 'Draft' });
+
+    await page.getByRole('button', { name: 'Add model' }).click();
+    await draftPanel.getByRole('textbox', { name: 'Model name' }).fill('Supplier');
+    await expect(draftPanel.getByRole('textbox', { name: 'Table name' })).toHaveValue('suppliers');
+    await draftPanel.getByRole('button', { name: 'Add field' }).click();
+    await draftPanel.getByRole('textbox', { name: 'Name of field 2' }).fill('is_active');
+    await draftPanel.getByRole('combobox', { name: 'Type of field 2' }).selectOption('Yes or no');
+    await draftPanel.getByRole('button', { name: 'Save draft' }).click();
+    await expect(draftPanel).toBeHidden();
+    await expect(findCard(page, 'suppliers')).toHaveClass(/is-draft/);
+    await expect(findCard(page, 'suppliers')).toBeInViewport({ ratio: 1 });
+
+    await page.getByRole('button', { name: 'Arrange' }).click();
+    await page.waitForTimeout(600);
+    await findCard(page, 'suppliers').hover();
+    const connectHandle = await measure(findCard(page, 'suppliers').locator('.connect-handle'));
+    const productsCard = await measure(findCard(page, 'products'));
+    await drag(
+        page,
+        { x: connectHandle.x + connectHandle.width / 2, y: connectHandle.y + connectHandle.height / 2 },
+        { x: productsCard.x + productsCard.width / 2, y: productsCard.y + productsCard.height / 2 },
+    );
+
+    await expect(draftPanel.getByRole('combobox', { name: 'First model' })).toHaveValue('App\\Models\\Supplier');
+    await expect(draftPanel.getByRole('combobox', { name: 'Second model' })).toHaveValue('App\\Models\\Product');
+    await expect(draftPanel.getByRole('textbox', { name: 'Key' })).toHaveValue('supplier_id');
+    await draftPanel.getByRole('button', { name: 'Save draft' }).click();
+    await expect(draftPanel).toBeHidden();
+    await expect(page.locator('.relationship-line.is-draft')).toHaveCount(1);
+
+    await openMapWithCards(page, 12);
+    await expect(page.locator('.relationship-line.is-draft')).toHaveCount(1);
+
+    const simulationPanel = page.getByRole('complementary', { name: 'Simulation' });
+    await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+    await expect(simulationPanel).toContainText('Includes your 2 drafts.');
+    await simulationPanel.getByRole('button', { name: 'New scenario' }).click();
+    await simulationPanel.getByRole('button', { name: 'Edit step 1' }).click();
+    await simulationPanel.getByRole('combobox', { name: 'Model', exact: true }).selectOption('Supplier');
+    await simulationPanel.getByRole('combobox', { name: 'Add related records' }).selectOption('products');
+    await simulationPanel.getByRole('button', { name: 'Run scenario' }).click();
+    await expect(simulationPanel.getByRole('status')).toHaveText('Every step passed.', { timeout: 40_000 });
+    await expect(findCard(page, 'suppliers').locator('.card-effects')).toHaveText('+1');
+});
+
+test('a draft that does not fit is explained, and can be discarded', async ({ page }) => {
+    const draftPanel = page.getByRole('complementary', { name: 'Draft' });
+
+    await page.getByRole('button', { name: 'customers Customer' }).click();
+    await page.getByRole('button', { name: 'Add fields' }).click();
+    await draftPanel.getByRole('textbox', { name: 'Name of field 1' }).fill('first name');
+    await draftPanel.getByRole('button', { name: 'Save draft' }).click();
+    await expect(draftPanel.getByRole('alert')).toContainText('only letters, digits and underscores');
+
+    await draftPanel.getByRole('textbox', { name: 'Name of field 1' }).fill('email');
+    await draftPanel.getByRole('button', { name: 'Save draft' }).click();
+    await expect(draftPanel.getByRole('status')).toContainText('customers already has a field called email.');
+    await expect(page.locator('.draft-list')).toContainText('Fix first');
+
+    await draftPanel.getByRole('button', { name: 'Discard draft' }).click();
+    await expect(page.locator('.draft-list')).toHaveCount(0);
 });

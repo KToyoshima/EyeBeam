@@ -1,5 +1,6 @@
 <?php
 
+use EyeBeam\Http\DraftController;
 use EyeBeam\Http\MapController;
 use EyeBeam\Http\PageFileController;
 use EyeBeam\Http\SimulationController;
@@ -13,6 +14,8 @@ Route::middleware('web')
         Route::get('/scan', [MapController::class, 'scanProject'])->name('scan');
         Route::get('/layout', [MapController::class, 'readLayout'])->name('layout.read');
         Route::put('/layout', [MapController::class, 'saveLayout'])->name('layout.save');
+        Route::get('/drafts', [DraftController::class, 'readDrafts'])->name('drafts.read');
+        Route::put('/drafts', [DraftController::class, 'saveDrafts'])->name('drafts.save');
         Route::get('/scenarios', [SimulationController::class, 'readScenarios'])->name('scenarios.read');
         Route::put('/scenarios', [SimulationController::class, 'saveScenarios'])->name('scenarios.save');
         Route::post('/simulations', [SimulationController::class, 'runScenario'])->name('simulations.run');

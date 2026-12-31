@@ -1,10 +1,13 @@
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { applyDrafts } from './applyDrafts';
 import { arrangeCards, placeNewCards } from './arrangeCards';
 import { buildMap } from './buildMap';
 import { createId } from './createId';
+import { createEmptyDrafts } from './draftTypes';
+import type { ProjectDrafts } from './draftTypes';
 import { groupColorNames } from './mapTypes';
 import type { GroupColorName, MapLayout, MapPosition, RelationshipLine, SavedHighlight, TableCard, TableGroup } from './mapTypes';
-import type { ScanProblem } from './scanTypes';
+import type { ScanProblem, ScanResult } from './scanTypes';
 import { requestSavedLayout, requestScan, sendLayout } from './serverRequests';
 
 const waitBeforeSavingInMilliseconds = 400;
@@ -18,6 +21,9 @@ export function useProjectMap() {
     const cards = ref<TableCard[]>([]);
     const lines = ref<RelationshipLine[]>([]);
     const problems = ref<ScanProblem[]>([]);
+    const drafts = ref<ProjectDrafts>(createEmptyDrafts());
+    const lastScanResult = shallowRef<ScanResult | null>(null);
+    const defaultConnectionName = computed(() => lastScanResult.value?.defaultConnectionName ?? '');
     const layout = ref<MapLayout>({ cardPositions: {}, groups: [], highlights: [], showsOnlyKeyColumns: false });
     const highlightedCardIds = ref<ReadonlySet<string>>(new Set());
     const openedCardId = ref<string | null>(null);
@@ -63,13 +69,14 @@ export function useProjectMap() {
 
         try {
             const scanResult = await requestScan();
-            const projectMap = buildMap(scanResult);
+            const projectMap = buildMap(applyDrafts(scanResult, drafts.value));
             const hasSavedPositions = projectMap.cards.some((card) => layout.value.cardPositions[card.id] !== undefined);
 
             layout.value.cardPositions = hasSavedPositions
                 ? placeNewCards(projectMap.cards, layout.value.cardPositions, layout.value.showsOnlyKeyColumns)
                 : await arrangeCards(projectMap.cards, projectMap.lines, layout.value.groups, layout.value.showsOnlyKeyColumns);
 
+            lastScanResult.value = scanResult;
             cards.value = projectMap.cards;
             lines.value = projectMap.lines;
             problems.value = scanResult.problems;
@@ -79,6 +86,22 @@ export function useProjectMap() {
         } finally {
             isScanning.value = false;
         }
+    }
+
+    /** Shows the drafts together with what the last scan found. */
+    function useDrafts(newDrafts: ProjectDrafts): void {
+        drafts.value = newDrafts;
+
+        if (lastScanResult.value === null) {
+            return;
+        }
+
+        const projectMap = buildMap(applyDrafts(lastScanResult.value, newDrafts));
+
+        layout.value.cardPositions = placeNewCards(projectMap.cards, layout.value.cardPositions, layout.value.showsOnlyKeyColumns);
+        cards.value = projectMap.cards;
+        lines.value = projectMap.lines;
+        highlight([...highlightedCardIds.value]);
     }
 
     async function start(): Promise<void> {
@@ -191,6 +214,8 @@ export function useProjectMap() {
         cards,
         cardsById,
         createGroup,
+        defaultConnectionName,
+        drafts,
         highlight,
         highlightConnectedCards,
         highlightedCardIds,
@@ -212,6 +237,7 @@ export function useProjectMap() {
         scanError,
         start,
         toggleHighlight,
+        useDrafts,
     };
 }
 

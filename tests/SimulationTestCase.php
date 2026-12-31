@@ -2,6 +2,7 @@
 
 namespace EyeBeam\Tests;
 
+use EyeBeam\Drafts\ProjectDrafts;
 use EyeBeam\EyeBeamServiceProvider;
 use EyeBeam\Simulation\ScenarioRunner;
 use EyeBeam\Simulation\WorkingFolder;
@@ -61,7 +62,7 @@ abstract class SimulationTestCase extends TestbenchTestCase
         $this->runInProjectDatabase('drop table if exists rows_to_keep');
         $this->runInProjectDatabase('create table rows_to_keep (id integer)');
         $this->runInProjectDatabase('insert into rows_to_keep values (1), (2)');
-        $this->tablesBeforeSimulation = $this->listProjectTables();
+        $this->rememberProjectTables();
 
         $this->app->make('migrator')->path($this->migrationFolder());
     }
@@ -90,15 +91,16 @@ abstract class SimulationTestCase extends TestbenchTestCase
 
     /**
      * @param  list<array<string, mixed>>  $steps
+     * @param  array<string, mixed>  $drafts
      * @return array<string, mixed> The result as the page receives it.
      */
-    protected function runSteps(array $steps): array
+    protected function runSteps(array $steps, array $drafts = []): array
     {
         $scenarioResult = $this->app->make(ScenarioRunner::class)->run([
             'id' => 'scenario-1',
             'name' => 'Test scenario',
             'steps' => array_map(fn (array $step): array => ['expectations' => [], ...$step], $steps),
-        ], $this->workingFolder);
+        ], ProjectDrafts::fromSaved($drafts), $this->workingFolder);
 
         return json_decode(json_encode($scenarioResult, JSON_THROW_ON_ERROR), true);
     }
@@ -111,6 +113,11 @@ abstract class SimulationTestCase extends TestbenchTestCase
     protected function connectionName(): string
     {
         return $this->usesMysql() ? 'mysql' : 'project';
+    }
+
+    protected function rememberProjectTables(): void
+    {
+        $this->tablesBeforeSimulation = $this->listProjectTables();
     }
 
     /**

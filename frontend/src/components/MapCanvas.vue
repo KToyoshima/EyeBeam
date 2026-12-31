@@ -15,7 +15,7 @@ const mostLinesThatMove = 80;
 const fewestCardsWithMiniMap = 15;
 
 const { projectMap, playbackFrame } = defineProps<{ projectMap: ProjectMap; playbackFrame: PlaybackFrame | null }>();
-const emit = defineEmits<{ leavePlayback: [] }>();
+const emit = defineEmits<{ leavePlayback: []; connectCards: [card: TableCard, relatedCard: TableCard] }>();
 const { cards, cardsById, layout, lines, openedCardId } = projectMap;
 const { fitBounds, setCenter } = useVueFlow();
 
@@ -205,6 +205,7 @@ function createEdge(line: RelationshipLine): LineOnMap | null {
         class: {
             'relationship-line': true,
             'without-foreign-key': !line.hasForeignKey,
+            'is-draft': line.isDraft,
             'is-highlighted': isHighlighted,
             'is-faded': hasHighlight.value && !isHighlighted,
             'is-broken': effect?.kind === 'left-behind',
@@ -258,6 +259,22 @@ function finishDrag(dragEvent: NodeDragEvent): void {
     }
 }
 
+let connectingCardId: string | null = null;
+
+/** The new line can be dropped anywhere on the other card. */
+function finishConnecting({ event }: { event: MouseEvent | TouchEvent }): void {
+    const dropPoint = 'changedTouches' in event ? event.changedTouches[0] : event;
+    const elementUnderPointer = dropPoint === undefined ? null : document.elementFromPoint(dropPoint.clientX, dropPoint.clientY);
+    const relatedCard = cardsById.value.get(elementUnderPointer?.closest<HTMLElement>('.vue-flow__node')?.dataset.id ?? '');
+    const card = cardsById.value.get(connectingCardId ?? '');
+
+    connectingCardId = null;
+
+    if (card !== undefined && relatedCard !== undefined) {
+        emit('connectCards', card, relatedCard);
+    }
+}
+
 function showCard(card: TableCard): void {
     const box = collapsedGroupByCardId.value.get(card.id)?.box ?? boxOfCard(card);
     const center = centerOf(box);
@@ -303,6 +320,8 @@ defineExpose({ showCard, showEverything });
         :min-zoom="0.05"
         :max-zoom="2"
         only-render-visible-elements
+        @connect-start="connectingCardId = $event.nodeId"
+        @connect-end="finishConnecting"
         @node-click="handleClick"
         @node-drag="followDrag"
         @node-drag-stop="finishDrag"

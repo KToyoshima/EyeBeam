@@ -33,12 +33,16 @@ class ProjectScanner
         private readonly array $skippedTables,
     ) {}
 
-    public function scan(): ScanResult
+    /**
+     * @param  list<class-string<Model>>  $addedModelClasses  Models that are not in the project's model folders.
+     * @param  array<class-string<Model>, list<string>>  $addedRelationshipNames  Relationships that were added while the project runs, by model.
+     */
+    public function scan(array $addedModelClasses = [], array $addedRelationshipNames = []): ScanResult
     {
         /** @var list<ScanProblem> $problems */
         $problems = [];
 
-        $models = $this->readModels($problems);
+        $models = $this->readModels($problems, $addedModelClasses, $addedRelationshipNames);
         $tables = $this->readTables($models, $problems);
         $models = $this->markForeignKeys($models, $tables);
 
@@ -51,14 +55,16 @@ class ProjectScanner
         return new ScanResult($models, $tables, [
             ...$problems,
             ...$this->mismatchFinder->findMismatches($models, $tables, $unreadableConnectionNames, $this->skippedTables),
-        ]);
+        ], $this->databaseManager->getDefaultConnection());
     }
 
     /**
      * @param  list<ScanProblem>  $problems
+     * @param  list<class-string<Model>>  $addedModelClasses
+     * @param  array<class-string<Model>, list<string>>  $addedRelationshipNames
      * @return list<ScannedModel>
      */
-    private function readModels(array &$problems): array
+    private function readModels(array &$problems, array $addedModelClasses, array $addedRelationshipNames): array
     {
         $reportUnreadableModel = function (string $modelClass, Throwable $error) use (&$problems): void {
             $problems[] = new ScanProblem(
@@ -70,9 +76,9 @@ class ProjectScanner
 
         $scannedModels = [];
 
-        foreach ($this->modelFinder->findModelClasses($reportUnreadableModel) as $modelClass) {
+        foreach ([...$this->modelFinder->findModelClasses($reportUnreadableModel), ...$addedModelClasses] as $modelClass) {
             try {
-                $scannedModels[] = $this->readModel($modelClass, $problems);
+                $scannedModels[] = $this->readModel($modelClass, $problems, $addedRelationshipNames[$modelClass] ?? []);
             } catch (Throwable $error) {
                 $reportUnreadableModel($modelClass, $error);
             }
@@ -84,8 +90,9 @@ class ProjectScanner
     /**
      * @param  class-string<Model>  $modelClass
      * @param  list<ScanProblem>  $problems
+     * @param  list<string>  $addedRelationshipNames
      */
-    private function readModel(string $modelClass, array &$problems): ScannedModel
+    private function readModel(string $modelClass, array &$problems, array $addedRelationshipNames): ScannedModel
     {
         $model = new $modelClass;
 
@@ -99,6 +106,10 @@ class ProjectScanner
                 );
             },
         );
+
+        foreach ($addedRelationshipNames as $relationshipName) {
+            $relationships[] = $this->relationshipReader->readAddedRelationship($model, $relationshipName);
+        }
 
         return new ScannedModel(
             modelClass: $modelClass,
