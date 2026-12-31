@@ -2,6 +2,11 @@
 
 namespace EyeBeam\Simulation;
 
+use EyeBeam\Drafts\DraftChecker;
+use EyeBeam\Drafts\DraftedProject;
+use EyeBeam\Drafts\DraftProblem;
+use EyeBeam\Drafts\Plan\NewColumn;
+use EyeBeam\Drafts\ProjectDrafts;
 use EyeBeam\Scanning\ProjectScanner;
 use EyeBeam\Simulation\Results\ScenarioResult;
 use EyeBeam\Simulation\Results\StepResult;
@@ -23,6 +28,8 @@ class ScenarioRunner
         private readonly OutsideWorld $outsideWorld,
         private readonly QueryRecorder $queryRecorder,
         private readonly ProjectScanner $projectScanner,
+        private readonly DraftChecker $draftChecker,
+        private readonly DraftApplier $draftApplier,
         private readonly DatabaseManager $databaseManager,
         private readonly Dispatcher $events,
         private readonly Kernel $console,
@@ -33,16 +40,17 @@ class ScenarioRunner
      * @param  array<string, mixed>  $scenario
      * @param  string  $workingFolder  An empty folder for files that can be deleted afterwards.
      */
-    public function run(array $scenario, string $workingFolder): ScenarioResult
+    public function run(array $scenario, ProjectDrafts $drafts, string $workingFolder): ScenarioResult
     {
         try {
             $this->simulationDatabases->useInsteadOfProjectDatabases($workingFolder);
             $this->outsideWorld->holdBackEverything($workingFolder);
             $this->runMigrations();
 
-            $project = new SimulatedProject($this->projectScanner->scan());
+            [$project, $draftedColumns] = $this->applyDrafts($drafts, $workingFolder);
             $records = new SimulatedRecords($this->events, $this->queryRecorder, $this->mostRecords);
-            $stepRunner = new StepRunner($project, $records, new SampleRecordMaker($project, $records, new SampleValueMaker));
+            $recordMaker = new SampleRecordMaker($project, $records, new SampleValueMaker);
+            $stepRunner = new StepRunner($project, $records, $recordMaker);
             $tableWatcher = new TableWatcher($this->databaseManager, $project->scanResult->tables);
             $leftBehindFinder = new LeftBehindFinder($this->databaseManager, $project);
             $expectationChecker = new ExpectationChecker($this->databaseManager, $project, $records);
@@ -55,6 +63,7 @@ class ScenarioRunner
         // Anything the migrations sent does not belong to the first step.
         $this->outsideWorld->takeCapturedMessages();
         $records->startListening();
+        $recordMaker->fillDraftedColumns($this->events, $draftedColumns);
         $this->queryRecorder->startListening();
 
         $stepResults = [];
@@ -74,6 +83,44 @@ class ScenarioRunner
         $everyStepPassed = array_unique(array_column($stepResults, 'status')) === ['passed'];
 
         return new ScenarioResult($everyStepPassed || $stepResults === [] ? 'passed' : 'failed', steps: $stepResults);
+    }
+
+    /**
+     * @return array{SimulatedProject, list<NewColumn>} The project with its drafts, and the columns they added.
+     */
+    private function applyDrafts(ProjectDrafts $drafts, string $workingFolder): array
+    {
+        $draftedProject = new DraftedProject($this->projectScanner->scan(), $drafts);
+        $blockingProblems = array_filter(
+            $this->draftChecker->findProblems($draftedProject),
+            fn (DraftProblem $problem): bool => $problem->isBlocking,
+        );
+
+        if ($blockingProblems !== []) {
+            throw new SimulationProblem("Your drafts have something to fix first.\n".implode("\n", array_column($blockingProblems, 'explanation')));
+        }
+
+        if ($drafts->models === [] && $drafts->tableChanges === [] && $drafts->relationships === []) {
+            return [new SimulatedProject($draftedProject->scanResult), []];
+        }
+
+        $schemaPlan = $draftedProject->planSchema();
+        $this->draftApplier->apply($draftedProject, $schemaPlan, $workingFolder);
+
+        $relationshipNamesByModelClass = [];
+
+        foreach ($drafts->relationships as $relationship) {
+            $relationshipNamesByModelClass[$relationship->modelClass][] = $relationship->relationshipName;
+
+            if ($relationship->inverseName !== null) {
+                $relationshipNamesByModelClass[$relationship->relatedModelClass][] = $relationship->inverseName;
+            }
+        }
+
+        return [
+            new SimulatedProject($this->projectScanner->scan(array_column($drafts->models, 'modelClass'), $relationshipNamesByModelClass)),
+            $schemaPlan->columns,
+        ];
     }
 
     private function runMigrations(): void

@@ -23,13 +23,19 @@ class SimulatedProject
 
     public function findModel(string $modelClass): ScannedModel
     {
+        return $this->tryToFindModel($modelClass)
+            ?? throw new SimulationProblem("This project has no model {$modelClass}.");
+    }
+
+    public function tryToFindModel(string $modelClass): ?ScannedModel
+    {
         foreach ($this->scanResult->models as $model) {
             if ($model->modelClass === $modelClass) {
                 return $model;
             }
         }
 
-        throw new SimulationProblem("This project has no model {$modelClass}.");
+        return null;
     }
 
     public function findRelationship(string $modelClass, string $relationshipName): ScannedRelationship

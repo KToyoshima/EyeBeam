@@ -4,6 +4,8 @@ namespace EyeBeam;
 
 use EyeBeam\Commands\ScanProjectCommand;
 use EyeBeam\Commands\SimulateScenarioCommand;
+use EyeBeam\Drafts\DraftChecker;
+use EyeBeam\Drafts\DraftFile;
 use EyeBeam\MapLayout\MapLayoutFile;
 use EyeBeam\SavedFiles\SavedJsonFile;
 use EyeBeam\Scanning\ModelFinder;
@@ -34,6 +36,10 @@ class EyeBeamServiceProvider extends ServiceProvider
             $this->savedFile($application, 'scenarios.json'),
         ));
 
+        $this->app->bind(DraftFile::class, fn (Application $application): DraftFile => new DraftFile(
+            $this->savedFile($application, 'drafts.json'),
+        ));
+
         $this->app->bind(ScenarioProcess::class, fn (Application $application): ScenarioProcess => new ScenarioProcess(
             filesystem: $application->make(Filesystem::class),
             projectFolder: $application->basePath(),
@@ -44,7 +50,7 @@ class EyeBeamServiceProvider extends ServiceProvider
             ->needs('$mostRecords')
             ->giveConfig('eyebeam.simulation.most_records');
 
-        $this->app->when(ProjectScanner::class)
+        $this->app->when([ProjectScanner::class, DraftChecker::class])
             ->needs('$skippedTables')
             ->giveConfig('eyebeam.skipped_tables');
     }
